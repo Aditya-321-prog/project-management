@@ -20,7 +20,12 @@ import {
 import { useAuthStore } from "../../store/authStore";
 import socket from "../../socket/socket.js";
 import { getProjectById } from "../../services/projectService";
-import { getTaskById, reviewTask, submitTask } from "../../services/taskService";
+import {
+  compareSubmissions,
+  getTaskById,
+  reviewTask,
+  submitTask,
+} from "../../services/taskService";
 import {
   createSubtask,
   deleteSubtask,
@@ -102,6 +107,14 @@ export default function TaskDetails() {
       // ignore
     }
   }, [projectId, taskId]);
+
+  // useCallback zaroori: Compare view ka useEffect isi function par depend karta hai.
+  // Har render par naya function banta to har render par nayi API call jaati.
+  const handleCompare = useCallback(
+    (fromId, toId) =>
+      compareSubmissions(projectId, taskId, fromId, toId).then((res) => res.data.data),
+    [projectId, taskId],
+  );
 
   useEffect(() => {
     setLoading(true);
@@ -401,12 +414,14 @@ export default function TaskDetails() {
               isAssignee={isAssignee}
               onSubmit={handleSubmit}
               onReview={handleReview}
+              onCompare={handleCompare}
             />
           ) : (
             <section className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
               <span className="font-semibold text-slate-700 dark:text-slate-200">Submissions: </span>
-              {submissions.length
-                ? `${submissions.length} attempt(s). Files sirf assigned member aur admins dekh sakte hain.`
+              {/* Backend ab dusre members ko submissions bhejta hi nahi - sirf count */}
+              {(task.submissionCount ?? submissions.length)
+                ? `${task.submissionCount ?? submissions.length} attempt(s). Files sirf assigned member aur admins dekh sakte hain.`
                 : "Abhi tak kuch submit nahi hua."}
             </section>
           )}

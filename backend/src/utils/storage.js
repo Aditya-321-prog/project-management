@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import crypto from "crypto";
 import { v2 as cloudinary } from "cloudinary";
 
 // ==========================================================
@@ -47,18 +48,37 @@ const removeLocal = (filePath) => {
   fs.unlink(filePath, () => {});
 };
 
+// File ke content ka SHA-256 "fingerprint".
+// Do submissions compare karte waqt isi se pata chalta hai ki file sach me
+// badli ya member ne wahi file dobara upload kar di (naam same ho ya alag).
+// Stream se padhte hain - 50 MB file bhi poori RAM me load nahi hoti.
+export const fileChecksum = (filePath) =>
+  new Promise((resolve) => {
+    if (!filePath) return resolve(null);
+    const hash = crypto.createHash("sha256");
+    fs.createReadStream(filePath)
+      .on("data", (chunk) => hash.update(chunk))
+      .on("end", () => resolve(hash.digest("hex")))
+      // Hash na bane to upload mat roko - compare size se kaam chala lega
+      .on("error", () => resolve(null));
+  });
+
 /**
  * Multer ki file ko final jagah save karo.
  * folder: "task-attachments" | "task-submissions" | "avatars"
- * Returns: { url, localPath, publicId, resourceType }
+ * Returns: { url, localPath, publicId, resourceType, checksum }
  */
 export const storeUploadedFile = async (req, file, folder) => {
+  // Upload se pehle hash (Cloudinary ke baad temp file delete ho jaati hai)
+  const checksum = await fileChecksum(file.path);
+
   if (!isCloudStorage()) {
     return {
       url: `${req.protocol}://${req.get("host")}/${folder}/${file.filename}`,
       localPath: file.path,
       publicId: null,
       resourceType: null,
+      checksum,
     };
   }
 
@@ -85,6 +105,7 @@ export const storeUploadedFile = async (req, file, folder) => {
       localPath: null,
       publicId: result.public_id,
       resourceType,
+      checksum,
     };
   } finally {
     // Upload ho ya fail, temporary local file hata do

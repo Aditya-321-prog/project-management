@@ -56,6 +56,14 @@ export const submitTask = (projectId, taskId, formData) =>
             skipErrorToast: true,
         }
     );
+// Do attempts ka diff (sirf admin). from / to = submission ids
+export const compareSubmissions = (projectId, taskId, from, to) =>
+    api.get(`/tasks/${projectId}/${taskId}/submissions/compare`, {
+        params: { from, to },
+        // Compare view khud error dikhata hai
+        skipErrorToast: true,
+    });
+
 export const reviewTask = (
     projectId,
     taskId,

@@ -23,6 +23,11 @@ import {
   deleteStoredFiles,
   removeTempUploads,
 } from "../utils/storage.js";
+import {
+  compareSubmissions,
+  publicFile,
+  publicLink,
+} from "../utils/submissionCompare.js";
 
 // ==========================================
 // Helpers: links
@@ -81,6 +86,7 @@ const buildAttachments = async (req, files, folder = "task-attachments") => {
     resourceType: stored[i].resourceType,
     mimetype: file.mimetype,
     size: file.size,
+    checksum: stored[i].checksum || null,
     uploadedBy: req.user._id,
   }));
 };
@@ -697,16 +703,134 @@ const getTaskById = asyncHandler(async (req, res) => {
         );
     }
 
+    const result = task[0];
+
+    // Submissions (files, feedback) sirf admin, assigned member ya jisne
+    // submit kiya usko. Pehle ye check sirf frontend me tha - API seedha
+    // call karke koi bhi member sabki files ke URL dekh sakta tha.
+    const userId = req.user._id.toString();
+    const canSeeSubmissions =
+        req.user.role === UserRolesEnum.ADMIN ||
+        result.assignedTo?._id?.toString() === userId ||
+        result.submissions.some((s) => s.submittedBy?._id?.toString() === userId);
+
+    result.submissionCount = result.submissions.length;
+    if (!canSeeSubmissions) {
+        result.submissions = [];
+    }
 
     return res
         .status(200)
         .json(
             new ApiResponse(
                 200,
-                task[0],
+                result,
                 "Task fetched successfully"
             )
         );
+});
+
+// ==========================================
+// Do submissions compare karna (sirf admin)
+// GET /tasks/:projectId/:taskId/submissions/compare?from=<id>&to=<id>
+//
+// from / to na do to: to = latest, from = usse pichla attempt.
+// Galat order me do (naya -> purana) to apne aap seedha kar dete hain,
+// taaki "added / removed" hamesha purane se naye ki taraf ho.
+// ==========================================
+const compareTaskSubmissions = asyncHandler(async (req, res) => {
+    const { projectId, taskId } = req.params;
+    const { from, to } = req.query;
+
+    if (!mongoose.isValidObjectId(taskId)) {
+        throw new ApiError(400, "Invalid task id");
+    }
+
+    // project bhi filter me - doosre project ka task nahi khulega (IDOR)
+    // .select + .lean -> sirf zaroori fields, plain object (fast)
+    const task = await Task.findOne({ _id: taskId, project: projectId })
+        .select("title submissions")
+        .lean();
+
+    if (!task) {
+        throw new ApiError(404, "Task not found");
+    }
+
+    // Array me push hote hain to order pehle se purane -> naye hai,
+    // phir bhi time se sort (data kabhi manually badla ho to bhi sahi)
+    const ordered = [...(task.submissions || [])].sort(
+        (a, b) => new Date(a.submittedAt) - new Date(b.submittedAt),
+    );
+
+    if (ordered.length < 2) {
+        throw new ApiError(400, "Compare karne ke liye kam se kam 2 submissions chahiye");
+    }
+
+    const indexOf = (id, label) => {
+        if (!mongoose.isValidObjectId(id)) {
+            throw new ApiError(400, `Invalid ${label} submission id`);
+        }
+        const index = ordered.findIndex((s) => s._id.toString() === id.toString());
+        if (index === -1) {
+            throw new ApiError(404, `${label} submission not found in this task`);
+        }
+        return index;
+    };
+
+    let toIndex = to ? indexOf(to, "to") : ordered.length - 1;
+    let fromIndex = from ? indexOf(from, "from") : toIndex - 1;
+
+    if (fromIndex < 0) {
+        throw new ApiError(400, "Ye pehla attempt hai - isse pehle koi submission nahi hai");
+    }
+    if (fromIndex === toIndex) {
+        throw new ApiError(400, "Compare ke liye do alag submissions choose karo");
+    }
+
+    const swapped = fromIndex > toIndex;
+    if (swapped) {
+        [fromIndex, toIndex] = [toIndex, fromIndex];
+    }
+
+    const older = ordered[fromIndex];
+    const newer = ordered[toIndex];
+
+    // Sirf in 2 submissions ke users - ek hi query me ($in)
+    const userIds = [older.submittedBy, older.reviewedBy, newer.submittedBy, newer.reviewedBy]
+        .filter(Boolean);
+    const users = await User.find({ _id: { $in: userIds } })
+        .select("username fullName avatar")
+        .lean();
+    const userById = new Map(users.map((u) => [u._id.toString(), u]));
+    const userOf = (id) => (id ? userById.get(id.toString()) || null : null);
+
+    const shape = (submission, index) => ({
+        _id: submission._id,
+        attempt: index + 1,
+        status: submission.status,
+        note: submission.note || "",
+        feedback: submission.feedback || "",
+        submittedAt: submission.submittedAt,
+        reviewedAt: submission.reviewedAt || null,
+        submittedBy: userOf(submission.submittedBy),
+        reviewedBy: userOf(submission.reviewedBy),
+        files: (submission.files || []).map(publicFile),
+        links: (submission.links || []).map(publicLink),
+    });
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            {
+                task: { _id: task._id, title: task.title, totalAttempts: ordered.length },
+                from: shape(older, fromIndex),
+                to: shape(newer, toIndex),
+                swapped,
+                diff: compareSubmissions(older, newer),
+            },
+            "Submissions compared",
+        ),
+    );
 });
 
 const updateTask = asyncHandler(async (req, res) => {
@@ -1461,4 +1585,5 @@ export {
   getSubTasks,
   submitTask,
   reviewTaskSubmission,
+  compareTaskSubmissions,
 };

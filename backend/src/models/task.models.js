@@ -165,6 +165,14 @@ submissions: {
                     mimetype: String,
 
                     size: Number,
+
+                    // File content ka SHA-256 - do attempts compare karte waqt
+                    // "file sach me badli ya wahi dobara daali" isi se pata chalta hai.
+                    // Purani submissions me null hoga (tab size se compare hota hai).
+                    checksum: {
+                        type: String,
+                        default: null,
+                    },
                 },
             ],
 

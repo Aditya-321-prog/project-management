@@ -14,6 +14,7 @@ import {
     getSubTasks,
     submitTask,
     reviewTaskSubmission,
+    compareTaskSubmissions,
 } from "../controllers/task.controllers.js";
 import {
     verifyJWT,
@@ -100,6 +101,16 @@ router.patch(
         UserRolesEnum.ADMIN,
     ]),
     reviewTaskSubmission
+);
+
+// Do attempts ka diff (files / links / note) - sirf admin
+// ?from=<submissionId>&to=<submissionId> (dono optional)
+router.get(
+    "/:projectId/:taskId/submissions/compare",
+    validateProjectPermission([
+        UserRolesEnum.ADMIN,
+    ]),
+    compareTaskSubmissions
 );
 // subtasks
 

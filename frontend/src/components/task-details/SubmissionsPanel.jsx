@@ -1,10 +1,14 @@
 import { useRef, useState } from "react";
-import { format, formatDistanceToNow } from "date-fns";
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   ExternalLink,
+  GitCompareArrows,
+  Layers,
   Link2,
+  ListOrdered,
   Loader2,
   Plus,
   MessageSquareQuote,
@@ -12,46 +16,22 @@ import {
   Send,
   UploadCloud,
   X,
-  XCircle,
 } from "lucide-react";
 
 import Avatar from "./Avatar";
 import { FileList, fileVisual, formatBytes } from "./fileUtils";
+import { STATUS_UI, chronological, exact, when } from "./submissionUtils";
+import SubmissionCompare from "./SubmissionCompare";
 
 const MAX_FILES = 10;
 const MAX_SIZE = 50 * 1024 * 1024;
 
-const STATUS_UI = {
-  pending: {
-    label: "Waiting for review",
-    Icon: Clock,
-    badge: "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400",
-    ring: "border-amber-300 dark:border-amber-800",
-    dot: "bg-amber-500",
-  },
-  approved: {
-    label: "Approved",
-    Icon: CheckCircle2,
-    badge: "bg-green-100 text-green-700 dark:bg-green-950/50 dark:text-green-400",
-    ring: "border-green-300 dark:border-green-900",
-    dot: "bg-green-500",
-  },
-  rejected: {
-    label: "Changes requested",
-    Icon: XCircle,
-    badge: "bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-400",
-    ring: "border-red-300 dark:border-red-900",
-    dot: "bg-red-500",
-  },
-};
-
-const when = (date) =>
-  date ? `${formatDistanceToNow(new Date(date), { addSuffix: true })}` : "";
-
-const exact = (date) => (date ? format(new Date(date), "d MMM yyyy, h:mm a") : "");
-
 /**
  * Submissions: member ka submit form + poori history + admin review.
+ * History 3 tarah se dekh sakte hain:
+ *   Timeline   - saare attempts ek ke neeche ek
+ *   One by one - ek attempt, Prev / Next (← → keys bhi)
+ *   Compare    - do attempts ka diff (sirf admin)
  */
 export default function SubmissionsPanel({
   task,
@@ -59,6 +39,7 @@ export default function SubmissionsPanel({
   isAssignee,
   onSubmit, // (files, note, links) => Promise
   onReview, // (submissionId, status, feedback) => Promise
+  onCompare, // (fromId, toId) => Promise<compare data>  (sirf admin)
 }) {
   const submissions = [...(task.submissions || [])].sort(
     (a, b) => new Date(b.submittedAt) - new Date(a.submittedAt),
@@ -69,6 +50,16 @@ export default function SubmissionsPanel({
   const hasPending = submissions.some((s) => s.status === "pending");
   const isApproved = task.status === "completed" || submissions.some((s) => s.status === "approved");
   const canSubmit = isAssignee && !hasPending && !isApproved;
+
+  const [view, setView] = useState("timeline");
+  const canCompare = isAdmin && submissions.length >= 2 && typeof onCompare === "function";
+  const views = [
+    { id: "timeline", label: "Timeline", Icon: Layers },
+    { id: "single", label: "One by one", Icon: ListOrdered },
+    ...(canCompare ? [{ id: "compare", label: "Compare", Icon: GitCompareArrows }] : []),
+  ];
+  // Compare wala option hat gaya (jaise role badla) to timeline par wapas
+  const activeView = views.some((v) => v.id === view) ? view : "timeline";
 
   return (
     <section
@@ -123,20 +114,168 @@ export default function SubmissionsPanel({
           </p>
         )
       ) : (
-        <ol className="relative mt-6 space-y-5 border-l-2 border-slate-100 pl-6 dark:border-slate-800">
-          {submissions.map((submission) => (
-            <SubmissionItem
-              key={submission._id}
-              submission={submission}
-              attempt={attemptNumber(submission)}
-              isLatest={submission === latest}
-              canReview={isAdmin && submission.status === "pending"}
+        <>
+          {submissions.length >= 2 && (
+            <ViewSwitch views={views} active={activeView} onChange={setView} />
+          )}
+
+          {activeView === "timeline" && (
+            <ol className="relative mt-6 space-y-5 border-l-2 border-slate-100 pl-6 dark:border-slate-800">
+              {submissions.map((submission) => (
+                <SubmissionItem
+                  key={submission._id}
+                  submission={submission}
+                  attempt={attemptNumber(submission)}
+                  isLatest={submission === latest}
+                  canReview={isAdmin && submission.status === "pending"}
+                  onReview={onReview}
+                />
+              ))}
+            </ol>
+          )}
+
+          {activeView === "single" && (
+            <SubmissionStepper
+              submissions={submissions}
+              isAdmin={isAdmin}
               onReview={onReview}
             />
-          ))}
-        </ol>
+          )}
+
+          {activeView === "compare" && (
+            <SubmissionCompare submissions={submissions} onCompare={onCompare} />
+          )}
+        </>
       )}
     </section>
+  );
+}
+
+// ==========================================================
+// Timeline / One by one / Compare switch
+// ==========================================================
+function ViewSwitch({ views, active, onChange }) {
+  return (
+    <div
+      role="tablist"
+      aria-label="Submission history view"
+      className="mt-6 flex w-full rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800/60 sm:inline-flex sm:w-auto"
+    >
+      {views.map(({ id, label, Icon }) => (
+        <button
+          key={id}
+          role="tab"
+          type="button"
+          aria-selected={active === id}
+          onClick={() => onChange(id)}
+          className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm font-medium transition sm:flex-none sm:px-3 ${
+            active === id
+              ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white"
+              : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+          }`}
+        >
+          <Icon size={15} />
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ==========================================================
+// One by one: ek attempt dikhao, Prev / Next se aage-peeche
+// ==========================================================
+function SubmissionStepper({ submissions, isAdmin, onReview }) {
+  const ordered = chronological(submissions); // #1 pehle
+  // Index ki jagah id yaad rakhte hain - naya submission aaye (socket) to
+  // index khisak jaata, par id wahi rehti hai. null = latest.
+  const [selectedId, setSelectedId] = useState(null);
+
+  const found = ordered.findIndex((s) => s._id === selectedId);
+  const index = found === -1 ? ordered.length - 1 : found;
+  const current = ordered[index];
+  const isFirst = index === 0;
+  const isLast = index === ordered.length - 1;
+
+  const goTo = (i) => setSelectedId(ordered[Math.min(Math.max(i, 0), ordered.length - 1)]._id);
+
+  const onKeyDown = (e) => {
+    // Feedback likhte waqt arrow keys text me chalni chahiye
+    if (["TEXTAREA", "INPUT"].includes(e.target.tagName)) return;
+    if (e.key === "ArrowLeft") goTo(index - 1);
+    if (e.key === "ArrowRight") goTo(index + 1);
+  };
+
+  return (
+    <div className="mt-5 animate-fade-in" onKeyDown={onKeyDown}>
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-800/50">
+        <button
+          type="button"
+          onClick={() => goTo(index - 1)}
+          disabled={isFirst}
+          aria-label="Previous attempt"
+          className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-white disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-900"
+        >
+          <ChevronLeft size={16} />
+          <span className="hidden sm:inline">Older</span>
+        </button>
+
+        <div className="min-w-0 text-center">
+          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100" aria-live="polite">
+            Attempt {index + 1} of {ordered.length}
+          </p>
+          <p className="truncate text-xs text-slate-500 dark:text-slate-400">{exact(current.submittedAt)}</p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => goTo(index + 1)}
+          disabled={isLast}
+          aria-label="Next attempt"
+          className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-white disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-900"
+        >
+          <span className="hidden sm:inline">Newer</span>
+          <ChevronRight size={16} />
+        </button>
+      </div>
+
+      {/* Har attempt ka chhota button - seedha kisi par bhi jao */}
+      <div className="mt-3 flex flex-wrap justify-center gap-1.5" role="tablist" aria-label="Attempts">
+        {ordered.map((s, i) => {
+          const ui = STATUS_UI[s.status] || STATUS_UI.pending;
+          const selected = i === index;
+          return (
+            <button
+              key={s._id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              title={`Attempt #${i + 1} · ${ui.label}`}
+              onClick={() => goTo(i)}
+              className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
+                selected
+                  ? "border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300"
+                  : "border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300"
+              }`}
+            >
+              <span className={`h-2 w-2 rounded-full ${ui.dot}`} />#{i + 1}
+            </button>
+          );
+        })}
+      </div>
+
+      <ol className="relative mt-5 border-l-2 border-slate-100 pl-6 dark:border-slate-800">
+        <SubmissionItem
+          key={current._id}
+          submission={current}
+          attempt={index + 1}
+          isLatest={isLast}
+          canReview={isAdmin && current.status === "pending"}
+          onReview={onReview}
+        />
+      </ol>
+      <p className="mt-3 text-center text-xs text-slate-400">Tip: ← → keys se bhi attempts badal sakte ho</p>
+    </div>
   );
 }
 
