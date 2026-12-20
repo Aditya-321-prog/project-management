@@ -63,10 +63,6 @@ app.use("/api/v1/messages", messageRouter);
 app.use("/api/v1/reminders", reminderRouter);
 
 
-app.get("/", (req, res) => {
-  res.send("Welcome to the project");
-});
-
 // 404 + global error handler (hamesha sabse last me)
 app.use(notFoundHandler);
 app.use(errorHandler);
