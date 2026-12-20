@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "nodemon src/index.js",
     "start": "node src/index.js",
-    "migrate:cloudinary": "node src/scripts/migrate-uploads-to-cloudinary.js"
+    "migrate:cloudinary": "node src/scripts/migrate-uploads-to-cloudinary.js",
+    "migrate:unique-members": "node src/scripts/make-project-members-unique.js"
   },
   "author": "Aditya Garg",
   "license": "ISC",

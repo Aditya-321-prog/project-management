@@ -28,10 +28,18 @@ const googleLogin = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Google token is required");
     }
 
-    const ticket = await googleClient.verifyIdToken({
-        idToken: token,
-        audience: process.env.GOOGLE_CLIENT_ID,
-    });
+    // Galat / expired / kisi aur app ka token ho to google-auth-library apna
+    // Error throw karti hai (ApiError nahi), isliye pehle 500 aata tha
+    let ticket;
+    try {
+        ticket = await googleClient.verifyIdToken({
+            idToken: token,
+            audience: process.env.GOOGLE_CLIENT_ID,
+        });
+    } catch (error) {
+        console.warn("Google token verification failed:", error.message);
+        throw new ApiError(401, "Invalid Google token");
+    }
 
     const payload = ticket.getPayload();
 
@@ -220,7 +228,7 @@ const registerUser = asyncHandler(async (req, res) => {
     .status(201)
     .json(
       new ApiResponse(
-        200,
+        201,
         { user: createdUser },
         "User registered successfully and verification email has been sent on your email",
       ),
@@ -237,8 +245,10 @@ const login = asyncHandler(async (req, res) => {
   // Email hamesha lowercase me save hota hai - "Abc@Gmail.com" se login fail ho jaata tha
   const user = await User.findOne({ email: email.trim().toLowerCase() });
 
+  // Email galat ho ya password - dono me same message, taaki koi ye check
+  // na kar sake ki kaunsa email registered hai
   if (!user) {
-    throw new ApiError(400, "User does not exist");
+    throw new ApiError(400, "Invalid email or password");
   }
 
   const isPasswordValid = await user.isPasswordCorrect(password);
@@ -473,8 +483,13 @@ const forgotPasswordRequest = asyncHandler(async (req, res) => {
 
   const user = await User.findOne({ email: email?.trim().toLowerCase() });
 
+  // Email registered ho ya na ho - response same rahega (status + message),
+  // warna is API se koi bhi pata laga sakta hai ki kaunsa email registered hai
+  const genericMessage =
+    "If an account exists with this email, a password reset link has been sent";
+
   if (!user) {
-    throw new ApiError(404, "User does not exist", []);
+    return res.status(200).json(new ApiResponse(200, {}, genericMessage));
   }
 
   const { unHashedToken, hashedToken, tokenExpiry } =
@@ -500,7 +515,7 @@ const forgotPasswordRequest = asyncHandler(async (req, res) => {
       new ApiResponse(
         200,
         {},
-        "Password reset mail has been sent on your mail id",
+        genericMessage,
       ),
     );
 });

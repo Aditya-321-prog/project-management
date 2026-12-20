@@ -13,7 +13,6 @@ Project Camp Backend is a RESTful API service designed to support collaborative 
 ### 2. Target Users
 
 - **Project Administrators:** Create and manage projects, assign roles, oversee all project activities
-- **Project Admins:** Manage tasks and project content within assigned projects
 - **Team Members:** View projects, update task completion status, access project information
 
 ### 3. Core Features
@@ -25,7 +24,7 @@ Project Camp Backend is a RESTful API service designed to support collaborative 
 - **Password Management:** Change password, forgot/reset password functionality
 - **Email Verification:** Account verification via email tokens
 - **Token Management:** Access token refresh mechanism
-- **Role-Based Access Control:** Three-tier permission system (Admin, Project Admin, Member)
+- **Role-Based Access Control:** Two-tier permission system (Admin, Member)
 
 #### 3.2 Project Management
 
@@ -57,7 +56,7 @@ Project Camp Backend is a RESTful API service designed to support collaborative 
 
 - **Subtask Creation:** Add subtasks to existing tasks
 - **Subtask Updates:** Modify subtask details and completion status
-- **Subtask Deletion:** Remove subtasks (Admin/Project Admin only)
+- **Subtask Deletion:** Remove subtasks (Admin only)
 - **Member Completion:** Allow members to mark subtasks as complete
 
 #### 3.6 Project Notes
@@ -104,13 +103,13 @@ Project Camp Backend is a RESTful API service designed to support collaborative 
 **Task Routes** (`/api/v1/tasks/`)
 
 - `GET /:projectId` - List project tasks (secured, role-based)
-- `POST /:projectId` - Create task (secured, Admin/Project Admin)
+- `POST /:projectId` - Create task (secured, Admin only)
 - `GET /:projectId/t/:taskId` - Get task details (secured, role-based)
-- `PUT /:projectId/t/:taskId` - Update task (secured, Admin/Project Admin)
-- `DELETE /:projectId/t/:taskId` - Delete task (secured, Admin/Project Admin)
-- `POST /:projectId/t/:taskId/subtasks` - Create subtask (secured, Admin/Project Admin)
+- `PUT /:projectId/t/:taskId` - Update task (secured, Admin only)
+- `DELETE /:projectId/t/:taskId` - Delete task (secured, Admin only)
+- `POST /:projectId/t/:taskId/subtasks` - Create subtask (secured, Admin only)
 - `PUT /:projectId/st/:subTaskId` - Update subtask (secured, role-based)
-- `DELETE /:projectId/st/:subTaskId` - Delete subtask (secured, Admin/Project Admin)
+- `DELETE /:projectId/st/:subTaskId` - Delete subtask (secured, Admin only)
 
 **Note Routes** (`/api/v1/notes/`)
 
@@ -126,24 +125,23 @@ Project Camp Backend is a RESTful API service designed to support collaborative 
 
 #### 4.2 Permission Matrix
 
-| Feature                    | Admin | Project Admin | Member |
-| -------------------------- | ----- | ------------- | ------ |
-| Create Project             | ✓     | ✗             | ✗      |
-| Update/Delete Project      | ✓     | ✗             | ✗      |
-| Manage Project Members     | ✓     | ✗             | ✗      |
-| Create/Update/Delete Tasks | ✓     | ✓             | ✗      |
-| View Tasks                 | ✓     | ✓             | ✓      |
-| Update Subtask Status      | ✓     | ✓             | ✓      |
-| Create/Delete Subtasks     | ✓     | ✓             | ✗      |
-| Create/Update/Delete Notes | ✓     | ✗             | ✗      |
-| View Notes                 | ✓     | ✓             | ✓      |
+| Feature                    | Admin | Member |
+| -------------------------- | ----- | ------ |
+| Create Project             | ✓     | ✗      |
+| Update/Delete Project      | ✓     | ✗      |
+| Manage Project Members     | ✓     | ✗      |
+| Create/Update/Delete Tasks | ✓     | ✗      |
+| View Tasks                 | ✓     | ✓      |
+| Update Subtask Status      | ✓     | ✓      |
+| Create/Delete Subtasks     | ✓     | ✗      |
+| Create/Update/Delete Notes | ✓     | ✗      |
+| View Notes                 | ✓     | ✓      |
 
 #### 4.3 Data Models
 
 **User Roles:**
 
 - `admin` - Full system access
-- `project_admin` - Project-level administrative access
 - `member` - Basic project member access
 
 **Task Status:**

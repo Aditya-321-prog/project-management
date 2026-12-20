@@ -494,11 +494,21 @@ if (existingMember) {
     throw new ApiError(400, "User is already a member of this project");
 }
 
-const projectMember = await ProjectMember.create({
-    user: member._id,
-    project: projectId,
-    role,
-});
+let projectMember;
+try {
+    projectMember = await ProjectMember.create({
+        user: member._id,
+        project: projectId,
+        role,
+    });
+} catch (error) {
+    // Do requests ek saath aayein to dono upar wala check paar kar sakti hain -
+    // tab unique index duplicate rok deta hai (code 11000)
+    if (error?.code === 11000) {
+        throw new ApiError(400, "User is already a member of this project");
+    }
+    throw error;
+}
 
 await projectMember.populate(
     "user",

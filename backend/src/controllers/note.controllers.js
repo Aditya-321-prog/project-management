@@ -9,7 +9,7 @@ import { Notification } from "../models/notification.models.js";
 import { logActivity } from "../utils/logActivity.js";
 import { UserRolesEnum } from "../utils/constants.js";
 
-// Note ko sirf banane wala ya project admin edit/delete kar sakta hai
+// Note ko sirf banane wala ya admin edit/delete kar sakta hai
 const assertCanModifyNote = (req, note) => {
   const isOwner = note.createdBy.toString() === req.user._id.toString();
   const isAdmin = req.user.role === UserRolesEnum.ADMIN;
