@@ -32,11 +32,16 @@ const sendEmail = async (options) => {
   // GMAIL SMTP (real emails)
   // ==========================================
   const transporter = nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-      user: process.env.GMAIL_USER,
-      pass: process.env.GMAIL_APP_PASSWORD,
-    },
+      service: "gmail",
+  
+      auth: {
+          user: process.env.GMAIL_USER,
+          pass: process.env.GMAIL_APP_PASSWORD,
+      },
+  
+      connectionTimeout: 5000,
+      greetingTimeout: 5000,
+      socketTimeout: 10000,
   });
 
   const mail = {
