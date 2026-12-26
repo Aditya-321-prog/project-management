@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { Task } from "../models/task.models.js";
+import { User } from "../models/user.models.js";
 import { ProjectMember } from "../models/projectmember.models.js";
 import { Activity } from "../models/activity.models.js";
 import { ApiResponse } from "../utils/api-response.js";
@@ -11,6 +12,13 @@ import {
   localDateKey,
   DAY_MS,
 } from "../utils/date.js";
+import { withBlockInfo } from "../services/dependency.service.js";
+import {
+  averageHours,
+  onTimePercent,
+  reviewResults,
+  submissionResults,
+} from "../utils/taskMetrics.js";
 
 const ALLOWED_RANGES = [7, 30, 90];
 const STATUSES = ["todo", "in_progress", "in_review", "completed"];
@@ -38,9 +46,13 @@ export const buildProjectAnalytics = async (projectId, rangeInput) => {
   const rangeStartKey = addDays(today, -(range - 1));
   const rangeStart = new Date(Date.now() - range * DAY_MS);
 
-  const [tasks, members, activityByUser] = await Promise.all([
+  const [foundTasks, members, activityByUser] = await Promise.all([
     Task.find({ project: projectId })
-      .select("title status priority dueDate assignedTo createdAt updatedAt completedAt")
+      .select(
+        "title status priority dueDate assignedTo assignedAt unblockedAt dependencies blockerReason createdAt updatedAt completedAt currentCycle " +
+          "reopens.cycle reopens.reopenedAt submissions.status submissions.cycle submissions.dueDate " +
+          "submissions.submittedAt submissions.submittedBy submissions.reviewedAt submissions.reviewedBy",
+      )
       .lean(),
     ProjectMember.find({ project: projectId })
       .populate("user", "username fullName avatar")
@@ -51,6 +63,8 @@ export const buildProjectAnalytics = async (projectId, rangeInput) => {
       { $group: { _id: "$user", count: { $sum: 1 } } },
     ]),
   ]);
+
+  const tasks = await withBlockInfo(foundTasks);
 
   // ---------- Har task ki derived info ek baar ----------
   const info = tasks.map((task) => {
@@ -64,7 +78,10 @@ export const buildProjectAnalytics = async (projectId, rangeInput) => {
       dueKey,
       createdKey: localDateKey(task.createdAt),
       isDone: task.status === "completed",
-      isOverdue: task.status !== "completed" && dueKey !== null && dueKey < today,
+      // In Review = member apna kaam kar chuka, ab admin ki baari. Overdue nahi.
+      isOverdue:
+        ["todo", "in_progress"].includes(task.status) && dueKey !== null && dueKey < today,
+      inReview: task.status === "in_review",
       onTime: doneKey && dueKey ? doneKey <= dueKey : null,
       daysToComplete:
         doneAt && task.createdAt
@@ -73,6 +90,9 @@ export const buildProjectAnalytics = async (projectId, rangeInput) => {
       assignee: task.assignedTo?.toString() || null,
     };
   });
+
+  const submissions = tasks.flatMap((task) => submissionResults(task, today));
+  const reviews = tasks.flatMap(reviewResults);
 
   const inRange = (key) => key && key >= rangeStartKey && key <= today;
 
@@ -100,9 +120,14 @@ export const buildProjectAnalytics = async (projectId, rangeInput) => {
     completionRate: percent(completed, total),
     createdInRange: info.filter((i) => inRange(i.createdKey)).length,
     completedInRange: completedInRange.length,
-    onTimeRate: withDeadline.length
-      ? percent(withDeadline.filter((i) => i.onTime).length, withDeadline.length)
-      : null,
+    blocked: tasks.filter((t) => t.isBlocked).length,
+    awaitingReview: info.filter((i) => i.inReview).length,
+
+    // Teen alag metrics (is range me)
+    onTimeSubmissionRate: onTimePercent(submissions.filter((s) => inRange(s.dayKey))),
+    avgReviewHours: averageHours(reviews.filter((r) => inRange(r.dayKey))),
+    onTimeCompletionRate: onTimePercent(withDeadline),
+
     avgDaysToComplete: durations.length
       ? round(durations.reduce((a, b) => a + b, 0) / durations.length, 1)
       : null,
@@ -146,7 +171,25 @@ export const buildProjectAnalytics = async (projectId, rangeInput) => {
   // ---------- Member performance ----------
   const activityMap = new Map(activityByUser.map((a) => [a._id?.toString(), a.count]));
 
-  const memberStats = members
+  // Jo log project chhod chuke hain par unka kaam yahan hai - unka record bhi dikhe
+  const memberIds = new Set(members.filter((m) => m.user).map((m) => m.user._id.toString()));
+  const formerIds = [
+    ...new Set([
+      ...info.map((i) => i.assignee),
+      ...submissions.map((s) => s.userId),
+      ...reviews.map((r) => r.userId),
+    ]),
+  ].filter((id) => id && !memberIds.has(id));
+  const formerUsers = formerIds.length
+    ? await User.find({ _id: { $in: formerIds } }).select("username fullName avatar").lean()
+    : [];
+
+  const everyone = [
+    ...members,
+    ...formerUsers.map((user) => ({ user, role: "removed", isFormer: true })),
+  ];
+
+  const memberStats = everyone
     .filter((m) => m.user)
     .map((m) => {
       const id = m.user._id.toString();
@@ -157,16 +200,20 @@ export const buildProjectAnalytics = async (projectId, rangeInput) => {
       return {
         user: m.user,
         role: m.role,
+        isFormer: Boolean(m.isFormer),
         assigned: mine.length,
         completed: done.length,
         active: mine.length - done.length,
         inProgress: mine.filter((i) => i.task.status === "in_progress").length,
         overdue: mine.filter((i) => i.isOverdue).length,
+        inReview: mine.filter((i) => i.inReview).length,
         completedInRange: done.filter((i) => inRange(i.doneKey)).length,
         completionRate: percent(done.length, mine.length),
-        onTimeRate: doneWithDeadline.length
-          ? percent(doneWithDeadline.filter((i) => i.onTime).length, doneWithDeadline.length)
-          : null,
+        // Ab tak ke saare kaam par (sirf range par nahi, warna sample bahut chhota ho jaata)
+        onTimeSubmissionRate: onTimePercent(submissions.filter((s) => s.userId === id)),
+        avgReviewHours: averageHours(reviews.filter((r) => r.userId === id)),
+        reviewsDone: reviews.filter((r) => r.userId === id).length,
+        onTimeCompletionRate: onTimePercent(doneWithDeadline),
         activity: activityMap.get(id) || 0,
       };
     })

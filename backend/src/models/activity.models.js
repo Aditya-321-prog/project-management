@@ -31,6 +31,9 @@ const activitySchema = new Schema(
     "TASK_SUBMITTED",
     "TASK_REVIEWED",
     "TASK_STATUS_CHANGED",
+    "TASK_REOPENED",
+    "TASK_BLOCKED",
+    "TASK_UNBLOCKED",
     "PROJECT_EXPORTED",
 
     "NOTE_CREATED",
@@ -86,4 +89,4 @@ activitySchema.index({
 export const Activity = mongoose.model(
   "Activity",
   activitySchema
-);
+);

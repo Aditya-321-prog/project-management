@@ -89,7 +89,12 @@ export const NotificationProvider = ({ children }) => {
         ...prev,
       ]);
 
-      toast.success(notification.title);
+      // "X is complete. You can now start Y." poora dikhana zaroori hai
+      toast.success(
+        notification.title === "Task Unblocked"
+          ? notification.message
+          : notification.title
+      );
 
     };
 
@@ -127,4 +132,4 @@ export const NotificationProvider = ({ children }) => {
 
 
 export const useNotifications = () =>
-  useContext(NotificationContext);
+  useContext(NotificationContext);

@@ -3,6 +3,7 @@ import {
   addMembersToProject,
   createProject,
   deleteMember,
+  getMemberRemovalPreview,
   getProjects,
   getProjectById,
   getProjectMembers,
@@ -58,6 +59,13 @@ router
   .route("/:projectId/members/:userId")
   .put(validateProjectPermission([UserRolesEnum.ADMIN]), updateMemberRole)
   .delete(validateProjectPermission([UserRolesEnum.ADMIN]), deleteMember);
+
+// Member hatane se pehle: uske kitne tasks hain
+router.get(
+  "/:projectId/members/:userId/removal-preview",
+  validateProjectPermission([UserRolesEnum.ADMIN]),
+  getMemberRemovalPreview,
+);
 
 // Project analytics (sab members dekh sakte hain)
 router.get(

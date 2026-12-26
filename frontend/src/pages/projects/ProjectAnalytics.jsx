@@ -19,6 +19,7 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock3,
+  Hourglass,
   Download,
   FileSpreadsheet,
   FileText,
@@ -36,6 +37,7 @@ import {
 } from "../../services/projectService";
 import { blobErrorMessage, saveBlobResponse } from "../../lib/download";
 import { toast } from "react-hot-toast";
+import { formatHours } from "../../lib/taskUtils";
 import { useThemeStore } from "../../store/themeStore";
 import { PageSkeleton } from "../../components/common/Skeleton";
 import CountUp from "../../components/common/CountUp";
@@ -246,8 +248,15 @@ export default function ProjectAnalytics() {
       },
       {
         label: "In progress / todo",
-        data: chartMembers.map((m) => m.active - m.overdue),
+        data: chartMembers.map((m) => m.active - m.overdue - m.inReview),
         backgroundColor: "#3b82f6cc",
+        borderRadius: 6,
+        stack: "tasks",
+      },
+      {
+        label: "In review",
+        data: chartMembers.map((m) => m.inReview),
+        backgroundColor: "#eab308cc",
         borderRadius: 6,
         stack: "tasks",
       },
@@ -285,6 +294,7 @@ export default function ProjectAnalytics() {
       value: summary.overdue,
       icon: AlertTriangle,
       color: "text-red-600 dark:text-red-400",
+      hint: summary.blocked ? `${summary.blocked} task abhi blocked` : undefined,
     },
     {
       label: "Due this week",
@@ -300,12 +310,11 @@ export default function ProjectAnalytics() {
       hint: `${summary.createdInRange} created in same period`,
     },
     {
-      label: "On-time rate",
-      value: summary.onTimeRate,
-      suffix: "%",
-      icon: Clock3,
-      color: "text-blue-600 dark:text-blue-400",
-      hint: "Deadline se pehle complete",
+      label: "Awaiting review",
+      value: summary.awaitingReview,
+      icon: Hourglass,
+      color: "text-yellow-600 dark:text-yellow-400",
+      hint: "Submit ho chuke, admin ki baari",
     },
     {
       label: "Avg. time to finish",
@@ -321,6 +330,33 @@ export default function ProjectAnalytics() {
       icon: UserX,
       color: "text-slate-600 dark:text-slate-300",
       hint: "Open tasks bina member ke",
+    },
+  ];
+
+  const percentText = (value) => (value === null ? null : `${value}%`);
+
+  // Member aur admin dono ko alag-alag naapne wale 3 metrics
+  const performance = [
+    {
+      label: "On-time submission",
+      who: "Member",
+      value: percentText(summary.onTimeSubmissionRate),
+      icon: Clock3,
+      hint: "Member ne deadline tak pehla submission bheja ya nahi",
+    },
+    {
+      label: "Review turnaround",
+      who: "Admin",
+      value: formatHours(summary.avgReviewHours),
+      icon: Hourglass,
+      hint: "Submit hone se review hone tak ka average time",
+    },
+    {
+      label: "On-time completion",
+      who: "Poori team",
+      value: percentText(summary.onTimeCompletionRate),
+      icon: CheckCircle2,
+      hint: "Approval ke saath poora task deadline tak complete hua ya nahi",
     },
   ];
 
@@ -428,6 +464,30 @@ export default function ProjectAnalytics() {
             })}
           </div>
 
+          {/* 3 performance metrics */}
+          <ChartCard
+            title="Time par kaam"
+            subtitle={`Pichhle ${range} din. Admin ka review late ho to member ka score kam nahi hota.`}
+          >
+            <div className="grid gap-4 sm:grid-cols-3">
+              {performance.map(({ label, who, value, icon, hint }) => {
+                const Icon = icon;
+                return (
+                <div key={label} className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-slate-700 dark:text-slate-200">{label}</span>
+                    <Icon size={17} className="shrink-0 text-blue-600 dark:text-blue-400" />
+                  </div>
+                  <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">{value ?? "-"}</p>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    <b>{who}:</b> {hint}
+                  </p>
+                </div>
+                );
+              })}
+            </div>
+          </ChartCard>
+
           {/* Trend */}
           <ChartCard
             title="Created vs Completed"
@@ -477,16 +537,22 @@ export default function ProjectAnalytics() {
             </ChartCard>
           )}
 
-          <ChartCard title="Team performance" subtitle={`Pichhle ${range} din me completed ke hisaab se`}>
+          <ChartCard
+            title="Team performance"
+            subtitle={`Order: pichhle ${range} din me completed. On-time aur review time ab tak ke saare kaam par.`}
+          >
             <div className="-mx-2 overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
+              <table className="w-full min-w-[820px] text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
                     <th className="px-2 py-3 font-medium">Member</th>
                     <th className="px-2 py-3 font-medium">Assigned</th>
                     <th className="px-2 py-3 font-medium">Done ({range}d)</th>
                     <th className="px-2 py-3 font-medium">Overdue</th>
-                    <th className="px-2 py-3 font-medium">On-time</th>
+                    <th className="px-2 py-3 font-medium">In review</th>
+                    <th className="px-2 py-3 font-medium">On-time submit</th>
+                    <th className="px-2 py-3 font-medium">On-time done</th>
+                    <th className="px-2 py-3 font-medium">Review time</th>
                     <th className="px-2 py-3 font-medium">Activity</th>
                     <th className="px-2 py-3 font-medium w-40">Completion</th>
                   </tr>
@@ -509,7 +575,9 @@ export default function ProjectAnalytics() {
                             <p className="truncate font-medium text-slate-800 dark:text-slate-100">
                               {m.user.fullName || m.user.username}
                             </p>
-                            <p className="text-xs capitalize text-slate-400">{m.role}</p>
+                            <p className="text-xs capitalize text-slate-400">
+                              {m.isFormer ? "Removed from project" : m.role}
+                            </p>
                           </div>
                         </div>
                       </td>
@@ -527,7 +595,19 @@ export default function ProjectAnalytics() {
                         )}
                       </td>
                       <td className="px-2 py-3 text-slate-700 dark:text-slate-300">
-                        {m.onTimeRate === null ? "—" : `${m.onTimeRate}%`}
+                        {m.inReview}
+                      </td>
+                      <td className="px-2 py-3 text-slate-700 dark:text-slate-300">
+                        {percentText(m.onTimeSubmissionRate) ?? "-"}
+                      </td>
+                      <td className="px-2 py-3 text-slate-700 dark:text-slate-300">
+                        {percentText(m.onTimeCompletionRate) ?? "-"}
+                      </td>
+                      <td
+                        className="px-2 py-3 text-slate-700 dark:text-slate-300"
+                        title={m.reviewsDone ? `${m.reviewsDone} reviews` : undefined}
+                      >
+                        {formatHours(m.avgReviewHours) ?? "-"}
                       </td>
                       <td className="px-2 py-3 text-slate-700 dark:text-slate-300">{m.activity}</td>
                       <td className="px-2 py-3">

@@ -1,5 +1,5 @@
 import { format, formatDistanceToNow } from "date-fns";
-import { CheckCircle2, Clock, XCircle } from "lucide-react";
+import { Ban, CheckCircle2, Clock, XCircle } from "lucide-react";
 
 // Submission status ka look - SubmissionsPanel aur SubmissionCompare dono use karte hain
 export const STATUS_UI = {
@@ -26,6 +26,15 @@ export const STATUS_UI = {
     badge: "bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-400",
     ring: "border-red-300 dark:border-red-900",
     dot: "bg-red-500",
+  },
+  // Bina review ke band: member hataya gaya ya task reopen hua
+  cancelled: {
+    label: "Closed without review",
+    short: "Closed",
+    Icon: Ban,
+    badge: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
+    ring: "border-slate-300 dark:border-slate-700",
+    dot: "bg-slate-400",
   },
 };
 

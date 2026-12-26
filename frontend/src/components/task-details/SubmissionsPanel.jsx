@@ -10,6 +10,7 @@ import {
   Link2,
   ListOrdered,
   Loader2,
+  Lock,
   Plus,
   MessageSquareQuote,
   RotateCcw,
@@ -21,6 +22,7 @@ import {
 import Avatar from "./Avatar";
 import { FileList, fileVisual, formatBytes } from "./fileUtils";
 import { STATUS_UI, chronological, exact, when } from "./submissionUtils";
+import { blockedText } from "../../lib/taskUtils";
 import SubmissionCompare from "./SubmissionCompare";
 
 const MAX_FILES = 10;
@@ -48,8 +50,10 @@ export default function SubmissionsPanel({
 
   const latest = submissions[0];
   const hasPending = submissions.some((s) => s.status === "pending");
-  const isApproved = task.status === "completed" || submissions.some((s) => s.status === "approved");
-  const canSubmit = isAssignee && !hasPending && !isApproved;
+  // Reopen hua task: purana "approved" submission naye round ko nahi rokta
+  const isApproved = task.status === "completed";
+  const currentCycle = task.currentCycle || 1;
+  const canSubmit = isAssignee && !hasPending && !isApproved && !task.isBlocked;
 
   const [view, setView] = useState("timeline");
   const canCompare = isAdmin && submissions.length >= 2 && typeof onCompare === "function";
@@ -75,7 +79,7 @@ export default function SubmissionsPanel({
               : "Kaam ki files yahan submit hoti hain"}
           </p>
         </div>
-        {latest && (
+        {latest && (latest.cycle || 1) === currentCycle && (
           <span
             className={`rounded-full px-3 py-1 text-xs font-semibold ${STATUS_UI[latest.status]?.badge}`}
           >
@@ -88,7 +92,7 @@ export default function SubmissionsPanel({
       {canSubmit && (
         <SubmitForm
           onSubmit={onSubmit}
-          isResubmit={latest?.status === "rejected"}
+          isResubmit={latest?.status === "rejected" && latest.cycle === currentCycle}
         />
       )}
 
@@ -98,16 +102,41 @@ export default function SubmissionsPanel({
         </InfoBox>
       )}
 
+      {isAssignee && task.isBlocked && (
+        <InfoBox tone="amber" Icon={Lock}>
+          {blockedText(task)}. Rukawat hatte hi submit form yahan khul jaayega.
+        </InfoBox>
+      )}
+
       {isAssignee && isApproved && (
         <InfoBox tone="green" Icon={CheckCircle2}>
-          Badhai ho! 🎉 Ye task approve ho chuka hai.
+          Ye task complete ho chuka hai.
         </InfoBox>
+      )}
+
+      {/* ---------- Reopen history ---------- */}
+      {task.reopens?.length > 0 && (
+        <ul className="mt-4 space-y-2">
+          {[...task.reopens].reverse().map((r) => (
+            <li
+              key={r._id}
+              className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300"
+            >
+              <RotateCcw size={15} className="mt-0.5 shrink-0" />
+              <span className="min-w-0">
+                <b>Round {r.cycle}</b>: {r.reopenedBy?.fullName || r.reopenedBy?.username || "Admin"} ne{" "}
+                <span title={exact(r.reopenedAt)}>{when(r.reopenedAt)}</span> reopen kiya.
+                <span className="mt-0.5 block whitespace-pre-wrap">{r.reason}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
 
       {/* ---------- History ---------- */}
       {submissions.length === 0 ? (
         !canSubmit && (
-          <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+          <p className="mt-4 rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
             {task.assignedTo?._id
               ? "Abhi tak kuch submit nahi hua."
               : "Task kisi ko assign nahi hai."}
@@ -575,7 +604,10 @@ function SubmissionItem({ submission, attempt, isLatest, canReview, onReview }) 
             <div>
               <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 {submission.submittedBy?.fullName || submission.submittedBy?.username || "Member"}
-                <span className="ml-2 text-xs font-normal text-slate-400">Attempt #{attempt}</span>
+                <span className="ml-2 text-xs font-normal text-slate-400">
+                  Attempt #{attempt}
+                  {submission.cycle > 1 && `, round ${submission.cycle}`}
+                </span>
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400" title={exact(submission.submittedAt)}>
                 Submitted {when(submission.submittedAt)}
@@ -634,7 +666,9 @@ function SubmissionItem({ submission, attempt, isLatest, canReview, onReview }) 
             className={`mt-4 rounded-xl border-l-4 p-3 ${
               submission.status === "approved"
                 ? "border-green-500 bg-green-50 dark:bg-green-950/30"
-                : "border-red-500 bg-red-50 dark:bg-red-950/30"
+                : submission.status === "cancelled"
+                  ? "border-slate-400 bg-slate-50 dark:bg-slate-800/60"
+                  : "border-red-500 bg-red-50 dark:bg-red-950/30"
             }`}
           >
             <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">

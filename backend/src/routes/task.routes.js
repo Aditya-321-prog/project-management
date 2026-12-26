@@ -2,6 +2,9 @@ import { Router } from "express";
 
 import {
     getMyTasks,
+    getMyTasksCounts,
+    reopenCompletedTask,
+    updateTaskBlocker,
     updateTaskStatus,
     createTask,
     getTasks,
@@ -35,6 +38,7 @@ router.use(verifyJWT);
 // My Tasks (saare projects) - "/:projectId" se PEHLE hona zaroori hai,
 // warna "my" ko projectId samajh liya jaata
 router.get("/my", getMyTasks);
+router.get("/my/summary", getMyTasksCounts);
 
 // /projects/:projectId/tasks
 
@@ -82,6 +86,22 @@ router.patch(
     "/:projectId/:taskId/status",
     validateProjectPermission(AvailableUserRole),
     updateTaskStatus
+);
+
+// Mark as blocked / blocker hatana - admin ya assigned member (controller me check)
+router.patch(
+    "/:projectId/:taskId/blocker",
+    validateProjectPermission(AvailableUserRole),
+    updateTaskBlocker
+);
+
+// Completed task ko reason ke saath dobara kholna
+router.patch(
+    "/:projectId/:taskId/reopen",
+    validateProjectPermission([
+        UserRolesEnum.ADMIN,
+    ]),
+    reopenCompletedTask
 );
 
 router.post(
@@ -144,4 +164,4 @@ router
 )
 
 
-export default router;
+export default router;

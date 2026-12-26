@@ -34,6 +34,10 @@ export const errorHandler = (err, req, res, next) => {
       }));
       error = new ApiError(400, "Invalid data", errors);
     }
+    // Do log ek saath same document badal rahe the (optimistic concurrency)
+    else if (error instanceof mongoose.Error.VersionError) {
+      error = new ApiError(409, "Someone else just updated this. Refresh and try again.");
+    }
     // Duplicate key (unique index)
     else if (error?.code === 11000) {
       const field = Object.keys(error.keyValue || {})[0] || "field";

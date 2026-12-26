@@ -20,7 +20,7 @@ export const startSchedulers = () => {
   const run = async (reason) => {
     try {
       const stats = await runDeadlineReminders();
-      if (!stats.skipped && (stats.dueSoon || stats.overdue)) {
+      if (!stats.skipped && (stats.dueSoon || stats.overdue || stats.reviews || stats.blocked)) {
         console.log(`⏰ Reminders (${reason}):`, stats);
       }
     } catch (error) {

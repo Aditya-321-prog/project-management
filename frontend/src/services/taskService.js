@@ -4,9 +4,14 @@ import api from "./api";
 export const getTasks = (projectId) =>
     api.get(`/tasks/${projectId}`);
 
-// Saare projects ke mere tasks. scope: "assigned" | "created"
-export const getMyTasks = (scope = "assigned") =>
-    api.get("/tasks/my", { params: { scope } });
+// Saare projects ke mere tasks, ek page.
+// params: { scope, view, status, priority, project, assignee, search, sortBy, limit, cursor }
+export const getMyTasks = (params) =>
+    api.get("/tasks/my", { params });
+
+// Cards ke counts + filter dropdowns ki list
+export const getMyTasksSummary = (scope = "assigned") =>
+    api.get("/tasks/my/summary", { params: { scope } });
 
 export const getTaskById = (projectId, taskId) =>
     api.get(`/tasks/${projectId}/${taskId}`);
@@ -19,6 +24,8 @@ export const createTask = (projectId, formData) =>
             headers: {
                 "Content-Type": "multipart/form-data",
             },
+            // Create form khud error dikhata hai
+            skipErrorToast: true,
         }
     );
 
@@ -40,6 +47,20 @@ export const updateTask = (projectId, taskId, data) =>
 // Kanban drag & drop
 export const updateTaskStatus = (projectId, taskId, status) =>
     api.patch(`/tasks/${projectId}/${taskId}/status`, { status });
+
+// Completed task ko dobara kholna: { reason, dueDate? }
+export const reopenTask = (projectId, taskId, data) =>
+    api.patch(`/tasks/${projectId}/${taskId}/reopen`, data, {
+        // Reopen modal khud error dikhata hai
+        skipErrorToast: true,
+    });
+
+// Mark as blocked. Khaali reason = blocker hatao
+export const updateTaskBlocker = (projectId, taskId, reason) =>
+    api.patch(`/tasks/${projectId}/${taskId}/blocker`, { reason }, {
+        // Dependencies card khud error dikhata hai
+        skipErrorToast: true,
+    });
 
 export const deleteTask = (projectId, taskId) =>
     api.delete(`/tasks/${projectId}/${taskId}`);
@@ -73,4 +94,4 @@ export const reviewTask = (
         `/tasks/${projectId}/${taskId}/review`,
         data,
         { skipErrorToast: true }
-    );
+    );

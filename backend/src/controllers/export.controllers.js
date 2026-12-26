@@ -4,6 +4,8 @@ import { Task } from "../models/task.models.js";
 import { ApiError } from "../utils/api-error.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { dueDateKey, localDateKey } from "../utils/date.js";
+import { withBlockInfo } from "../services/dependency.service.js";
+import { formatHours } from "../utils/taskMetrics.js";
 import { logActivity } from "../utils/logActivity.js";
 import { buildProjectAnalytics, normalizeRange } from "./analytics.controllers.js";
 
@@ -22,6 +24,8 @@ const STATUS_COLORS = {
 };
 
 const PRIORITY_COLORS = { high: "#ef4444", medium: "#f59e0b", low: "#22c55e" };
+
+const rate = (value) => (value === null ? "-" : `${value}%`);
 
 const personName = (u) => (u ? u.fullName || u.username : "");
 
@@ -42,7 +46,7 @@ const loadExportData = async (projectId, range) => {
   const [project, tasks, analytics] = await Promise.all([
     Project.findById(projectId).populate("createdBy", "username fullName").lean(),
     Task.find({ project: projectId })
-      .select("title description status priority dueDate assignedTo assignedBy createdAt updatedAt completedAt links attachments")
+      .select("title description status priority dueDate assignedTo assignedBy createdAt updatedAt completedAt links attachments submissions.submittedAt dependencies blockerReason")
       .populate("assignedTo", "username fullName")
       .populate("assignedBy", "username fullName")
       .sort({ createdAt: -1 })
@@ -55,12 +59,14 @@ const loadExportData = async (projectId, range) => {
   }
 
   const today = localDateKey();
-  const rows = tasks.map((t) => {
+  const rows = (await withBlockInfo(tasks)).map((t) => {
     const done = t.status === "completed";
     const dueKey = t.dueDate ? dueDateKey(t.dueDate) : null;
     return {
       ...t,
-      isOverdue: !done && dueKey !== null && dueKey < today,
+      // In Review wala task member ki taraf se ho chuka hai, overdue nahi
+      isOverdue: ["todo", "in_progress"].includes(t.status) && dueKey !== null && dueKey < today,
+      firstSubmittedOn: t.submissions?.[0]?.submittedAt || null,
       completedOn: done ? t.completedAt || t.updatedAt : null,
     };
   });
@@ -92,7 +98,9 @@ const buildCsv = ({ tasks }) => {
     "Assigned By",
     "Due Date",
     "Overdue",
+    "Blocked By",
     "Created On",
+    "First Submitted On",
     "Completed On",
     "Links",
     "Attachments",
@@ -108,7 +116,9 @@ const buildCsv = ({ tasks }) => {
       personName(t.assignedBy),
       prettyDate(t.dueDate, { dueDate: true }),
       t.isOverdue ? "Yes" : "No",
+      [...t.blockedBy.map((d) => d.title), t.blockerReason].filter(Boolean).join(" | "),
       prettyDate(t.createdAt),
+      prettyDate(t.firstSubmittedOn),
       prettyDate(t.completedOn),
       (t.links || []).map((l) => l.url).join(" | "),
       (t.attachments || []).length,
@@ -234,7 +244,7 @@ const buildPdf = (doc, { project, tasks, analytics }) => {
     doc.moveDown(0.5);
   }
 
-  // ---------- Summary cards (4 x 2) ----------
+  // ---------- Summary cards (4 x 3) ----------
   sectionTitle("Summary");
   const cards = [
     ["Total tasks", summary.total],
@@ -243,13 +253,19 @@ const buildPdf = (doc, { project, tasks, analytics }) => {
     ["Due this week", summary.dueThisWeek],
     [`Completed (${range}d)`, summary.completedInRange],
     [`Created (${range}d)`, summary.createdInRange],
-    ["On-time rate", summary.onTimeRate === null ? "-" : `${summary.onTimeRate}%`],
+    ["Awaiting review", summary.awaitingReview],
     ["Avg. days to finish", summary.avgDaysToComplete ?? "-"],
+    ["On-time submission", rate(summary.onTimeSubmissionRate)],
+    ["Avg. review time", formatHours(summary.avgReviewHours)],
+    ["On-time completion", rate(summary.onTimeCompletionRate)],
+    ["Unassigned", summary.unassigned],
   ];
   const gap = 10;
   const cardW = (width - gap * 3) / 4;
   const cardH = 52;
-  ensureSpace(cardH * 2 + gap + 10);
+  const cardRows = Math.ceil(cards.length / 4);
+  const cardsH = cardH * cardRows + gap * (cardRows - 1);
+  ensureSpace(cardsH + 10);
   const cardsTop = doc.y;
   cards.forEach(([label, value, color], i) => {
     const x = left + (i % 4) * (cardW + gap);
@@ -258,7 +274,7 @@ const buildPdf = (doc, { project, tasks, analytics }) => {
     doc.font("Helvetica").fontSize(8).fillColor(COLORS.muted).text(label, x + 10, y + 10, { width: cardW - 20 });
     doc.font("Helvetica-Bold").fontSize(15).fillColor(color || COLORS.ink).text(String(value), x + 10, y + 24, { width: cardW - 20 });
   });
-  doc.y = cardsTop + cardH * 2 + gap + 6;
+  doc.y = cardsTop + cardsH + 6;
   doc.x = left;
 
   // ---------- Status bar ----------
@@ -305,13 +321,14 @@ const buildPdf = (doc, { project, tasks, analytics }) => {
     sectionTitle("Team performance");
     table(
       [
-        { label: "Member", width: width * 0.28, value: (m) => `${personName(m.user)} (${m.role})` },
-        { label: "Assigned", width: width * 0.12, value: (m) => m.assigned },
-        { label: "Completed", width: width * 0.13, value: (m) => m.completed },
-        { label: `Done ${range}d`, width: width * 0.12, value: (m) => m.completedInRange },
-        { label: "Overdue", width: width * 0.11, value: (m) => m.overdue },
-        { label: "On-time", width: width * 0.12, value: (m) => (m.onTimeRate === null ? "-" : `${m.onTimeRate}%`) },
-        { label: "Done %", width: width * 0.12, value: (m) => `${m.completionRate}%` },
+        { label: "Member", width: width * 0.22, value: (m) => `${personName(m.user)} (${m.role})` },
+        { label: "Assigned", width: width * 0.1, value: (m) => m.assigned },
+        { label: "Done", width: width * 0.065, value: (m) => m.completed },
+        { label: `Done ${range}d`, width: width * 0.1, value: (m) => m.completedInRange },
+        { label: "Overdue", width: width * 0.1, value: (m) => m.overdue },
+        { label: "On-time submit", width: width * 0.155, value: (m) => rate(m.onTimeSubmissionRate) },
+        { label: "On-time done", width: width * 0.135, value: (m) => rate(m.onTimeCompletionRate) },
+        { label: "Review time", width: width * 0.125, value: (m) => formatHours(m.avgReviewHours) },
       ],
       members,
       { rowColor: (m, c) => (c.label === "Overdue" && m.overdue > 0 ? COLORS.red : null) },

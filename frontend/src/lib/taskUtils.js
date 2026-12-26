@@ -56,6 +56,8 @@ export const getDueInfo = (task) => {
   const done = task.status === "completed";
 
   if (done) return { state: "done", daysLeft };
+  // Submit ho chuka hai: ab admin ki baari hai, member ke liye overdue nahi
+  if (task.status === "in_review") return { state: "review", daysLeft, label: "Awaiting review" };
   if (daysLeft < 0) {
     const n = Math.abs(daysLeft);
     return { state: "overdue", daysLeft, label: `Overdue by ${n} day${n > 1 ? "s" : ""}` };
@@ -180,18 +182,66 @@ export const saveSort = (sortBy) => {
 };
 
 // ==========================================
-// Kanban: kaun kis status me move kar sakta hai
-// (backend ka same rule - yahan sirf UI ke liye)
+// Haath se (Kanban / Edit Task) kaun kis status me move kar sakta hai
+//
+// Asli rule backend me hai: backend/src/services/taskWorkflow.service.js
+// Yahan same rule sirf isliye hai ki galat option UI me dikhe hi nahi.
 // ==========================================
-const MEMBER_MOVABLE = ["todo", "in_progress"];
-
 export const getAllowedStatuses = (task, { isAdmin, userId }) => {
-  if (isAdmin) return STATUS_OPTIONS.map((s) => s.value);
+  if (task.status === "completed") return []; // sirf Reopen se khulega
+  if (task.hasPendingSubmission) return []; // pehle review
 
   const isAssignee = (task.assignedTo?._id || task.assignedTo)?.toString() === userId;
-  if (!isAssignee || !MEMBER_MOVABLE.includes(task.status)) return [];
+  // Blocked: aage nahi badhega, bas shuru ho chuka ho to Todo me wapas rakh sakte hain
+  if (task.isBlocked) {
+    return task.status !== "todo" && (isAdmin || isAssignee) ? ["todo"] : [];
+  }
+  if (isAdmin) return ["todo", "in_progress", "completed"];
 
-  return MEMBER_MOVABLE;
+  const movable = ["todo", "in_progress"];
+  return isAssignee && movable.includes(task.status) ? movable : [];
 };
 
 export const canMoveTask = (task, ctx) => getAllowedStatuses(task, ctx).length > 0;
+
+// "Blocked by Login API, Login Frontend" / "Blocked: client se logo nahi mila"
+export const blockedText = (task) => {
+  const names = (task.blockedBy || []).map((t) => t.title);
+  const parts = [];
+  if (names.length) parts.push(`Blocked by ${names.join(", ")}`);
+  if (task.blockerReason) parts.push(names.length ? task.blockerReason : `Blocked: ${task.blockerReason}`);
+  return parts.join(". ");
+};
+
+// Create / Edit form ki dependencies wali state
+export const EMPTY_DEPENDENCIES = {
+  dependencies: [],
+  blocking: [],
+  isBlocked: false,
+  blockerReason: "",
+};
+
+// Is task ke liye form ki shuruaati state. "blocking" baaki tasks ki dependencies se nikalta hai
+export const dependencyFormOf = (task, tasks) => ({
+  dependencies: (task.dependencies || []).map((d) => d._id),
+  blocking: tasks
+    .filter((t) => (t.dependencies || []).some((d) => d._id === task._id))
+    .map((t) => t._id),
+  isBlocked: Boolean(task.blockerReason),
+  blockerReason: task.blockerReason || "",
+});
+
+// "Mark as blocked" kiya par wajah nahi likhi -> error ka text, warna ""
+export const blockerFormError = (deps) =>
+  deps.isBlocked && !deps.blockerReason.trim()
+    ? "Blocker reason likho, taaki sabko pata chale kaam kyun ruka hai"
+    : "";
+
+// Review ka time: 5 -> "5h", 60 -> "2.5 days"
+export const formatHours = (hours) => {
+  if (hours === null || hours === undefined) return null;
+  if (hours < 1) return "<1h";
+  if (hours < 24) return `${Math.round(hours)}h`;
+  const days = Math.round((hours / 24) * 10) / 10;
+  return `${days} day${days === 1 ? "" : "s"}`;
+};

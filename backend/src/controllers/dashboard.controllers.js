@@ -15,6 +15,10 @@ const getDashboardStats = asyncHandler(async (req, res) => {
 
     const projectIds = memberships.map((m) => m.project);
 
+    // Sirf un projects ke tasks jinka user abhi member hai. (Project se hatne ke
+    // baad bhi completed tasks usi ke naam rehte hain, wo yahan nahi ginne.)
+    const mine = { assignedTo: userId, project: { $in: projectIds } };
+
     // Saari queries ek saath chalti hain (pehle ek ke baad ek chalti thi)
     const [
         tasks,
@@ -23,13 +27,13 @@ const getDashboardStats = asyncHandler(async (req, res) => {
         recentProjects,
         recentTasks,
     ] = await Promise.all([
-        Task.countDocuments({ assignedTo: userId }),
+        Task.countDocuments(mine),
 
         // BUG FIX: pehle TaskStatusEnum.DONE use ho raha tha jo exist hi
         // nahi karta (sahi naam COMPLETED hai). Isliye "Completed" aur
         // "Pending" dono me saare tasks gine jaate the.
         Task.countDocuments({
-            assignedTo: userId,
+            ...mine,
             status: TaskStatusEnum.COMPLETED,
         }),
 
@@ -56,7 +60,7 @@ const getDashboardStats = asyncHandler(async (req, res) => {
             { $limit: 5 },
         ]),
 
-        Task.find({ assignedTo: userId })
+        Task.find(mine)
             .select("title status priority dueDate project createdAt")
             .populate("project", "_id name")
             .sort({ createdAt: -1 })

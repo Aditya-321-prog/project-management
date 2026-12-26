@@ -18,6 +18,11 @@ import { Subtask } from "../models/subtask.models.js";
 import { Note } from "../models/note.models.js";
 import { Message } from "../models/message.models.js";
 import { deleteStoredFiles } from "../utils/storage.js";
+import {
+  PENDING_ACTIONS,
+  getRemovalPreview,
+  handOverTasks,
+} from "../services/memberRemoval.service.js";
 
 // Kai logon ko ek saath notification bhejna: 1 DB call (insertMany) + socket emit
 const notifyUsers = async (userIds, { title, message, type }) => {
@@ -686,8 +691,37 @@ getIO()
     );
 });
 
+// GET /projects/:projectId/members/:userId/removal-preview
+// Remove wale popup ke liye: kitne active, completed aur review-pending tasks hain
+const getMemberRemovalPreview = asyncHandler(async (req, res) => {
+  const { projectId, userId } = req.params;
+
+  if (!mongoose.isValidObjectId(userId)) {
+    throw new ApiError(400, "Invalid user id");
+  }
+
+  const isMember = await ProjectMember.exists({ project: projectId, user: userId });
+  if (!isMember) {
+    throw new ApiError(404, "Project member not found");
+  }
+
+  const preview = await getRemovalPreview(projectId, userId);
+
+  return res.status(200).json(new ApiResponse(200, preview, "Removal preview fetched"));
+});
+
+// DELETE /projects/:projectId/members/:userId
+// body (sab optional): { reassignTo, pendingAction: "review" | "reassign", preserveCompleted }
 const deleteMember = asyncHandler(async (req, res) => {
   const { projectId, userId } = req.params;
+  const { reassignTo, pendingAction = "review", preserveCompleted = true } = req.body || {};
+
+  if (!mongoose.isValidObjectId(userId)) {
+    throw new ApiError(400, "Invalid user id");
+  }
+  if (!PENDING_ACTIONS.includes(pendingAction)) {
+    throw new ApiError(400, "Invalid option for pending submissions");
+  }
 
   // BUG FIX: pehle project fetch wali lines comment thi, lekin neeche
   // project.name use ho raha tha -> har baar "project is not defined" error
@@ -713,13 +747,39 @@ const deleteMember = asyncHandler(async (req, res) => {
     throw new ApiError(400, "You cannot remove the only admin of the project");
   }
 
+  // Naya assignee isi project ka doosra member hona chahiye
+  if (reassignTo) {
+    if (!mongoose.isValidObjectId(reassignTo) || reassignTo.toString() === userId) {
+      throw new ApiError(400, "Choose another member for the active tasks");
+    }
+    const target = await ProjectMember.exists({ project: projectId, user: reassignTo });
+    if (!target) {
+      throw new ApiError(400, "Tasks can only be reassigned to a member of this project");
+    }
+  }
+
+  // Pehle tasks, phir membership: beech me kuch fail ho to member abhi bhi
+  // project me hai aur admin dobara try kar sakta hai
+  const handover = await handOverTasks(projectId, projectMember.user._id, {
+    reassignTo: reassignTo || null,
+    pendingAction,
+    preserveCompleted: preserveCompleted !== false,
+    actorId: req.user._id,
+  });
+
   await ProjectMember.findByIdAndDelete(projectMember._id);
 
-  // Us member ko assign kiye gaye tasks ab "Unassigned" ho jaayenge
-  await Task.updateMany(
-    { project: projectId, assignedTo: projectMember.user._id },
-    { $set: { assignedTo: null } },
-  );
+  if (reassignTo && handover.movedTasks > 0) {
+    if (reassignTo.toString() !== req.user._id.toString()) {
+      await notifyUsers([reassignTo], {
+        title: "Tasks Reassigned",
+        message: `${handover.movedTasks} task${handover.movedTasks > 1 ? "s" : ""} from ${projectMember.user.username} in "${project.name}" ${handover.movedTasks > 1 ? "are" : "is"} now assigned to you.`,
+        type: "task",
+      });
+    }
+    // Uska "My Tasks" page khula ho to list refresh ho jaaye
+    getIO().to(reassignTo.toString()).emit("tasks-reassigned", { projectId });
+  }
 
   await notifyUsers([projectMember.user._id], {
     title: "Removed from Project",
@@ -755,7 +815,7 @@ const deleteMember = asyncHandler(async (req, res) => {
     .json(
       new ApiResponse(
         200,
-        { userId },
+        { userId, ...handover },
         "Project member deleted successfully"
       )
     );
@@ -765,6 +825,7 @@ export {
   addMembersToProject,
   createProject,
   deleteMember,
+  getMemberRemovalPreview,
   getProjects,
   getProjectById,
   getProjectMembers,

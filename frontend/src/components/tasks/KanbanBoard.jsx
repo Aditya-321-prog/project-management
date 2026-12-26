@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Calendar, Flag, GripVertical, Lock } from "lucide-react";
+import { Calendar, Flag, GripVertical, Lock, RotateCcw } from "lucide-react";
 
+import BlockedBadge from "./BlockedBadge";
 import DueBadge from "./DueBadge";
 import {
   STATUS_OPTIONS,
@@ -49,6 +50,7 @@ const PRIORITY_STYLES = {
  *  - sortBy: har column ke andar ka order
  *  - isAdmin, userId: kaun kya move kar sakta hai
  *  - onMove(task, newStatus): parent API call karta hai
+ *  - onReopen(task): completed task ko dobara kholna (admin)
  *  - projectId
  */
 export default function KanbanBoard({
@@ -57,6 +59,7 @@ export default function KanbanBoard({
   isAdmin,
   userId,
   onMove,
+  onReopen,
   projectId,
 }) {
   const [draggingTask, setDraggingTask] = useState(null);
@@ -148,6 +151,8 @@ export default function KanbanBoard({
                         setOverColumn(null);
                       }}
                       onMove={onMove}
+                      isAdmin={isAdmin}
+                      onReopen={onReopen}
                     />
                   ))
                 )}
@@ -159,14 +164,14 @@ export default function KanbanBoard({
 
       <p className="mt-3 px-1 text-xs text-slate-500 dark:text-slate-400">
         {isAdmin
-          ? "Tip: card ko pakad kar doosre column me chhodo."
+          ? "Tip: card ko pakad kar doosre column me chhodo. In Review sirf submission se hota hai, aur completed task Reopen se khulta hai."
           : "Tip: tum apne tasks Todo ↔ In Progress me move kar sakte ho. Review ke liye task page se submit karo."}
       </p>
     </div>
   );
 }
 
-function KanbanCard({ task, projectId, allowed, isDragging, onDragStart, onDragEnd, onMove }) {
+function KanbanCard({ task, projectId, allowed, isDragging, onDragStart, onDragEnd, onMove, isAdmin, onReopen }) {
   const draggable = allowed.length > 0;
   const overdue = isOverdue(task);
 
@@ -226,6 +231,7 @@ function KanbanCard({ task, projectId, allowed, isDragging, onDragStart, onDragE
         )}
       </div>
 
+      <BlockedBadge task={task} className="mt-2" />
       <DueBadge task={task} className="mt-2" />
 
       <div className="mt-3 flex items-center justify-between gap-2">
@@ -242,6 +248,27 @@ function KanbanCard({ task, projectId, allowed, isDragging, onDragStart, onDragE
           </span>
         ) : (
           <span className="text-xs italic text-slate-400">Unassigned</span>
+        )}
+
+        {isAdmin && task.hasPendingSubmission && (
+          <Link
+            to={`/projects/${projectId}/tasks/${task._id}`}
+            draggable={false}
+            className="shrink-0 rounded-md bg-yellow-100 px-2 py-1 text-[11px] font-semibold text-yellow-800 hover:bg-yellow-200 dark:bg-yellow-950/50 dark:text-yellow-300"
+          >
+            Review
+          </Link>
+        )}
+
+        {isAdmin && task.status === "completed" && (
+          <button
+            type="button"
+            onClick={() => onReopen?.(task)}
+            className="flex shrink-0 items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            <RotateCcw size={11} />
+            Reopen
+          </button>
         )}
 
         {/* Mobile / keyboard ke liye: dropdown se move */}

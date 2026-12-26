@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Flag,
   Link2,
+  Lock,
   Paperclip,
   RotateCcw,
   Sparkles,
@@ -25,6 +26,7 @@ import {
   getTaskById,
   reviewTask,
   submitTask,
+  updateTaskBlocker,
 } from "../../services/taskService";
 import {
   createSubtask,
@@ -35,8 +37,11 @@ import {
 import { createComment, deleteComment, getComments } from "../../services/commentService";
 
 import { PageSkeleton } from "../../components/common/Skeleton";
+import ReopenTaskModal from "../../components/tasks/ReopenTaskModal";
+import BlockedBadge from "../../components/tasks/BlockedBadge";
+import DependenciesCard from "../../components/task-details/DependenciesCard";
 import DueBadge from "../../components/tasks/DueBadge";
-import { isOverdue } from "../../lib/taskUtils";
+import { blockedText, isOverdue } from "../../lib/taskUtils";
 import Avatar from "../../components/task-details/Avatar";
 import StatusStepper from "../../components/task-details/StatusStepper";
 import SubmissionsPanel from "../../components/task-details/SubmissionsPanel";
@@ -78,6 +83,7 @@ export default function TaskDetails() {
   const [comments, setComments] = useState([]);
   const [subtasks, setSubtasks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [showReopen, setShowReopen] = useState(false);
 
   // ---------- Data ----------
   const fetchTask = useCallback(async () => {
@@ -190,6 +196,8 @@ export default function TaskDetails() {
   const latest = submissions[0];
   const pendingCount = submissions.filter((s) => s.status === "pending").length;
   const overdue = isOverdue(task);
+  const currentCycle = task.currentCycle || 1;
+  const lastReopen = task.reopens?.find((r) => r.cycle === currentCycle);
 
   // ---------- Handlers ----------
   const handleSubmit = async (files, note, links = []) => {
@@ -205,6 +213,12 @@ export default function TaskDetails() {
   const handleReview = async (submissionId, status, feedback) => {
     await reviewTask(projectId, taskId, { submissionId, status, feedback });
     toast.success(status === "approved" ? "Approved ✅" : "Changes requested");
+    await fetchTask();
+  };
+
+  const handleSaveBlocker = async (reason) => {
+    await updateTaskBlocker(projectId, taskId, reason);
+    toast.success(reason ? "Task blocked" : "Blocker removed");
     await fetchTask();
   };
 
@@ -260,19 +274,30 @@ export default function TaskDetails() {
 
   // ---------- "Ab kya karna hai" banner ----------
   const nextStep = (() => {
+    if (task.isBlocked && (isAssignee || isAdmin)) {
+      return { tone: "red", Icon: Lock, text: `${blockedText(task)}.` };
+    }
     if (isAssignee) {
       if (task.status === "completed") {
-        return { tone: "green", Icon: CheckCircle2, text: "Task complete ho gaya. Great job! 🎉" };
+        return { tone: "green", Icon: CheckCircle2, text: "Task complete ho gaya. Great job!" };
       }
       if (latest?.status === "pending") {
         return { tone: "amber", Icon: Clock, text: "Tumhara submission review me hai." };
       }
-      if (latest?.status === "rejected") {
+      if (latest?.status === "rejected" && latest.cycle === currentCycle) {
         return {
           tone: "red",
           Icon: RotateCcw,
           text: `Changes requested: "${latest.feedback?.slice(0, 140) || "feedback dekho"}"`,
           action: "Fix & resubmit",
+        };
+      }
+      if (lastReopen) {
+        return {
+          tone: "amber",
+          Icon: RotateCcw,
+          text: `Task reopen hua: "${lastReopen.reason.slice(0, 140)}"`,
+          action: "Submit again",
         };
       }
       return {
@@ -330,6 +355,18 @@ export default function TaskDetails() {
             {task.priority} priority
           </span>
           <DueBadge task={task} />
+          <BlockedBadge task={task} />
+          {/* Reopen sirf project admin kar sakta hai (backend bhi yahi check karta hai) */}
+          {projectRole === "admin" && task.status === "completed" && (
+            <button
+              type="button"
+              onClick={() => setShowReopen(true)}
+              className="ml-auto flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <RotateCcw size={14} />
+              Reopen task
+            </button>
+          )}
         </div>
 
         <h1 className="mt-4 text-2xl font-bold leading-tight text-slate-900 dark:text-white sm:text-3xl">
@@ -403,6 +440,15 @@ export default function TaskDetails() {
         )}
       </section>
 
+      {showReopen && (
+        <ReopenTaskModal
+          projectId={projectId}
+          task={task}
+          onClose={() => setShowReopen(false)}
+          onReopened={fetchTask}
+        />
+      )}
+
       {/* ========== Body ========== */}
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Main column */}
@@ -437,6 +483,13 @@ export default function TaskDetails() {
 
         {/* Sidebar */}
         <aside className="space-y-6">
+          <DependenciesCard
+            projectId={projectId}
+            task={task}
+            canManage={projectRole === "admin" || isAssignee}
+            onSaveBlocker={handleSaveBlocker}
+          />
+
           <ChecklistCard
             subtasks={subtasks}
             canManage={canManageChecklist}

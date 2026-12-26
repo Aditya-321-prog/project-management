@@ -39,13 +39,22 @@ export const updateMemberRole = (
   );
 
 
+// Remove popup ke liye: kitne active / completed / review-pending tasks hain
+export const getMemberRemovalPreview = (projectId, userId) =>
+  api.get(`/projects/${projectId}/members/${userId}/removal-preview`);
+
+// options: { reassignTo, pendingAction: "review" | "reassign", preserveCompleted }
 export const removeProjectMember = (
   projectId,
-  userId
+  userId,
+  options = {}
 ) =>
   api.delete(
-    `/projects/${projectId}/members/${userId}`
+    `/projects/${projectId}/members/${userId}`,
+    // Popup khud error dikhata hai
+    { data: options, skipErrorToast: true }
   );
+
 // Analytics (range: 7 | 30 | 90 din)
 export const getProjectAnalytics = (projectId, range = 30) =>
     api.get(`/projects/${projectId}/analytics`, { params: { range } });

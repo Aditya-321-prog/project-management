@@ -6,20 +6,21 @@ import {
   CheckCircle2,
   ClipboardList,
   Calendar,
+  Loader2,
   Flag,
   FolderOpen,
 } from "lucide-react";
 
-import { getMyTasks } from "../../services/taskService";
+import { getMyTasks, getMyTasksSummary } from "../../services/taskService";
+import { getErrorMessage } from "../../lib/config";
 import socket from "../../socket/socket";
 import TaskToolbar from "../../components/tasks/TaskToolbar";
+import BlockedBadge from "../../components/tasks/BlockedBadge";
 import DueBadge from "../../components/tasks/DueBadge";
 import { PageSkeleton } from "../../components/common/Skeleton";
 import CountUp from "../../components/common/CountUp";
 import {
   DEFAULT_TASK_FILTERS,
-  applyTaskFilters,
-  getDueInfo,
   hasActiveFilters,
   isOverdue,
   loadSavedSort,
@@ -45,67 +46,169 @@ const PRIORITY_STYLES = {
   low: "text-green-600 dark:text-green-400",
 };
 
-// Upar ke stat cards - click karne par quick filter lagta hai
+// Upar ke stat cards - click karne par quick filter lagta hai.
+// Kaunsa task kis card me aata hai, ye backend decide karta hai (myTasks.service.js)
 const QUICK_VIEWS = {
   active: {
     label: "Active",
     icon: ClipboardList,
     color: "text-blue-600 dark:text-blue-400",
     ring: "ring-blue-500",
-    match: (t) => t.status !== "completed",
   },
   overdue: {
     label: "Overdue",
     icon: AlertTriangle,
     color: "text-red-600 dark:text-red-400",
     ring: "ring-red-500",
-    match: isOverdue,
   },
   week: {
     label: "Due this week",
     icon: CalendarClock,
     color: "text-amber-600 dark:text-amber-400",
     ring: "ring-amber-500",
-    match: (t) => {
-      const info = getDueInfo(t);
-      return Boolean(info) && info.state !== "done" && info.daysLeft >= 0 && info.daysLeft <= 7;
-    },
   },
   completed: {
     label: "Completed",
     icon: CheckCircle2,
     color: "text-green-600 dark:text-green-400",
     ring: "ring-green-500",
-    match: (t) => t.status === "completed",
   },
 };
 
+const PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100; // backend ki limit
+
+// "all" / khaali wale filters bhejne ki zaroorat nahi
+const toParams = (scope, view, filters, search) =>
+  Object.fromEntries(
+    Object.entries({
+      scope,
+      view,
+      search: search.trim(),
+      status: filters.status,
+      priority: filters.priority,
+      project: filters.project,
+      assignee: filters.assignee,
+      sortBy: filters.sortBy,
+    }).filter(([, value]) => value && value !== "all"),
+  );
+
+const EMPTY_PAGE = { tasks: [], nextCursor: null, total: 0 };
+const EMPTY_SUMMARY = { counts: {}, projects: [], assignees: [] };
+
 export default function MyTasks() {
   const [scope, setScope] = useState("assigned");
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [quickView, setQuickView] = useState("active");
   const [filters, setFilters] = useState(() => ({
     ...DEFAULT_TASK_FILTERS,
     sortBy: loadSavedSort(),
   }));
+  // Har letter par API na chale: type karna rukne ke 300ms baad search
+  const [search, setSearch] = useState("");
 
-  const fetchTasks = useCallback(async (currentScope) => {
-    try {
-      const res = await getMyTasks(currentScope);
-      setTasks(res.data.data);
-    } catch (error) {
-      console.log(error);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const [page, setPage] = useState(EMPTY_PAGE);
+  const [summary, setSummary] = useState(EMPTY_SUMMARY);
+  const [loading, setLoading] = useState(true); // pehli baar
+  const [refreshing, setRefreshing] = useState(false); // filter / sort badla
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
 
-  // Tab badalne par dobara load
   useEffect(() => {
-    setLoading(true);
-    fetchTasks(scope);
-  }, [scope, fetchTasks]);
+    const timer = setTimeout(() => setSearch(filters.search), 300);
+    return () => clearTimeout(timer);
+  }, [filters.search]);
+
+  const params = useMemo(
+    () => toParams(scope, quickView, filters, search),
+    // filters.search jaan-boojh kar nahi hai (debounced "search" use hota hai)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scope, quickView, filters.status, filters.priority, filters.project, filters.assignee, filters.sortBy, search],
+  );
+
+  // Filter jaldi-jaldi badle to purani request ka late jawab nayi list ko na badle
+  const requestId = useRef(0);
+  const loadedCount = useRef(0);
+  useEffect(() => {
+    loadedCount.current = page.tasks.length;
+  }, [page.tasks.length]);
+
+  // Shuru se load. count = kitne tasks chahiye (live refresh par utne hi
+  // wapas laate hain jitne user "Load more" karke dekh chuka tha)
+  const loadFromStart = useCallback(
+    async (count = PAGE_SIZE) => {
+      const id = ++requestId.current;
+      setLoadingMore(false);
+      setRefreshing(true);
+      try {
+        let tasks = [];
+        let cursor;
+        let total = 0;
+        do {
+          const limit = Math.min(count - tasks.length, MAX_PAGE_SIZE);
+          const res = await getMyTasks({ ...params, limit, ...(cursor && { cursor }) });
+          if (id !== requestId.current) return;
+          const data = res.data.data;
+          if (!cursor) total = data.total;
+          tasks = [...tasks, ...data.tasks];
+          cursor = data.nextCursor;
+        } while (cursor && tasks.length < count);
+
+        setPage({ tasks, nextCursor: cursor, total });
+        setError("");
+      } catch (err) {
+        if (id === requestId.current) setError(getErrorMessage(err, "Tasks load nahi hue"));
+      } finally {
+        if (id === requestId.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [params],
+  );
+
+  const loadMore = async () => {
+    if (!page.nextCursor || loadingMore) return;
+    const id = requestId.current;
+    setLoadingMore(true);
+    try {
+      const res = await getMyTasks({ ...params, limit: PAGE_SIZE, cursor: page.nextCursor });
+      if (id !== requestId.current) return;
+      const { tasks, nextCursor } = res.data.data;
+      setPage((prev) => {
+        const seen = new Set(prev.tasks.map((t) => t._id));
+        return {
+          ...prev,
+          tasks: [...prev.tasks, ...tasks.filter((t) => !seen.has(t._id))],
+          nextCursor,
+        };
+      });
+      setError("");
+    } catch (err) {
+      if (id === requestId.current) setError(getErrorMessage(err, "Aur tasks load nahi hue"));
+    } finally {
+      if (id === requestId.current) setLoadingMore(false);
+    }
+  };
+
+  const summaryRequestId = useRef(0);
+  const loadSummary = useCallback(async () => {
+    const id = ++summaryRequestId.current;
+    try {
+      const res = await getMyTasksSummary(scope);
+      if (id === summaryRequestId.current) setSummary(res.data.data);
+    } catch {
+      // Counts na aayen to bhi list chalti rahe
+    }
+  }, [scope]);
+
+  useEffect(() => {
+    loadFromStart();
+  }, [loadFromStart]);
+
+  useEffect(() => {
+    loadSummary();
+  }, [loadSummary]);
 
   // Real-time: kisi bhi task me badlav ho to list refresh
   // (thoda ruk kar, taaki ek saath 5 events aayen to 5 baar API na chale)
@@ -113,7 +216,10 @@ export default function MyTasks() {
   useEffect(() => {
     const scheduleRefresh = () => {
       clearTimeout(refreshTimer.current);
-      refreshTimer.current = setTimeout(() => fetchTasks(scope), 400);
+      refreshTimer.current = setTimeout(() => {
+        loadFromStart(Math.max(loadedCount.current, PAGE_SIZE));
+        loadSummary();
+      }, 400);
     };
 
     const events = [
@@ -122,6 +228,7 @@ export default function MyTasks() {
       "task-deleted",
       "task-submitted",
       "task-reviewed",
+      "tasks-reassigned",
     ];
 
     events.forEach((event) => socket.on(event, scheduleRefresh));
@@ -130,57 +237,25 @@ export default function MyTasks() {
       clearTimeout(refreshTimer.current);
       events.forEach((event) => socket.off(event, scheduleRefresh));
     };
-  }, [scope, fetchTasks]);
+  }, [loadFromStart, loadSummary]);
 
-  // Projects ki list (project filter ke liye)
-  const projects = useMemo(() => {
-    const map = new Map();
-    tasks.forEach((t) => {
-      if (t.project?._id) map.set(t.project._id, t.project);
-    });
-    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [tasks]);
-
-  // "Created by me" tab me assignee filter
-  const assignees = useMemo(() => {
-    if (scope !== "created") return [];
-    const map = new Map();
-    tasks.forEach((t) => {
-      if (t.assignedTo?._id) map.set(t.assignedTo._id, { user: t.assignedTo });
-    });
-    return [...map.values()];
-  }, [tasks, scope]);
-
-  const counts = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries(QUICK_VIEWS).map(([key, view]) => [
-          key,
-          tasks.filter(view.match).length,
-        ]),
-      ),
-    [tasks],
-  );
-
-  const quickFiltered = useMemo(
-    () => tasks.filter(QUICK_VIEWS[quickView]?.match || (() => true)),
-    [tasks, quickView],
-  );
-
-  const visibleTasks = useMemo(
-    () => applyTaskFilters(quickFiltered, filters),
-    [quickFiltered, filters],
-  );
+  const { tasks, nextCursor, total } = page;
+  const { counts, projects } = summary;
+  const assignees = summary.assignees.map((user) => ({ user }));
+  const hasAnyTask = (counts.all ?? total) > 0;
 
   const switchScope = (next) => {
     if (next === scope) return;
     setScope(next);
+    setSummary(EMPTY_SUMMARY);
     setFilters((prev) => ({ ...DEFAULT_TASK_FILTERS, sortBy: prev.sortBy }));
+    setSearch("");
   };
 
   const resetAll = () => {
     setQuickView("all");
     setFilters((prev) => ({ ...DEFAULT_TASK_FILTERS, sortBy: prev.sortBy }));
+    setSearch("");
   };
 
   return (
@@ -242,7 +317,7 @@ export default function MyTasks() {
                     <Icon size={18} className={view.color} />
                   </div>
                   <p className={`mt-3 text-3xl font-extrabold ${view.color}`}>
-                    <CountUp value={counts[key]} />
+                    <CountUp value={counts[key] ?? 0} />
                   </p>
                 </button>
               );
@@ -264,28 +339,44 @@ export default function MyTasks() {
               )}
             </div>
 
-            {tasks.length > 0 && (
+            {hasAnyTask && (
               <TaskToolbar
                 filters={filters}
                 onChange={setFilters}
                 projects={projects}
                 members={assignees}
                 showAssignee={scope === "created"}
-                totalCount={quickFiltered.length}
-                visibleCount={visibleTasks.length}
+                totalCount={total}
+                visibleCount={tasks.length}
               />
             )}
 
-            <div className="mt-5 space-y-3">
-              {tasks.length === 0 ? (
+            {error && (
+              <p role="alert" className="mt-4 text-sm text-red-500">
+                {error}{" "}
+                <button
+                  type="button"
+                  onClick={() => (tasks.length && nextCursor ? loadMore() : loadFromStart())}
+                  className="font-medium underline"
+                >
+                  Dobara try karo
+                </button>
+              </p>
+            )}
+
+            <div
+              aria-busy={refreshing}
+              className={`mt-5 space-y-3 transition-opacity ${refreshing ? "opacity-60" : ""}`}
+            >
+              {!hasAnyTask && !error ? (
                 <EmptyState
                   text={
                     scope === "assigned"
-                      ? "Abhi tumhe koi task assign nahi hua hai 🎉"
+                      ? "Abhi tumhe koi task assign nahi hua hai"
                       : "Tumne abhi tak kisi ko task assign nahi kiya"
                   }
                 />
-              ) : visibleTasks.length === 0 ? (
+              ) : tasks.length === 0 ? (
                 <EmptyState
                   text="Is filter me koi task nahi hai"
                   action={
@@ -300,11 +391,25 @@ export default function MyTasks() {
                   }
                 />
               ) : (
-                visibleTasks.map((task) => (
+                tasks.map((task) => (
                   <TaskRow key={task._id} task={task} scope={scope} />
                 ))
               )}
             </div>
+
+            {nextCursor && tasks.length > 0 && (
+              <div className="mt-5 text-center">
+                <button
+                  type="button"
+                  onClick={loadMore}
+                  disabled={loadingMore || refreshing}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  {loadingMore && <Loader2 size={16} className="animate-spin" />}
+                  {loadingMore ? "Loading..." : `Load more (${Math.max(total - tasks.length, 0)} baaki)`}
+                </button>
+              </div>
+            )}
           </div>
         </>
       )}
@@ -386,6 +491,7 @@ function TaskRow({ task, scope }) {
         </span>
 
         <DueBadge task={task} />
+        <BlockedBadge task={task} />
 
         {person && (
           <span className="ml-auto flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">

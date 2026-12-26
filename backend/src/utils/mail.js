@@ -98,8 +98,8 @@ const forgotPasswordMailgenContent = (username, passwordResetUrl) => {
   };
 };
 
-// Roz ka deadline digest: kal / aaj due + overdue tasks
-const deadlineReminderMailgenContent = (name, { dueSoon = [], overdue = [] }) => {
+// Roz ka digest: kal / aaj due + overdue tasks (member) + pending reviews (admin)
+const deadlineReminderMailgenContent = (name, { dueSoon = [], overdue = [], reviews = [] }) => {
   const appUrl = process.env.FRONTEND_URL || "http://localhost:5173";
 
   const toRows = (items) =>
@@ -123,15 +123,36 @@ const deadlineReminderMailgenContent = (name, { dueSoon = [], overdue = [] }) =>
       data: toRows(dueSoon),
     });
   }
+  if (reviews.length) {
+    table.push({
+      title: `Waiting for your review (${reviews.length})`,
+      data: reviews.map((r) => ({
+        Task: r.title,
+        Project: r.projectName,
+        Member: r.memberName,
+        Submitted: r.waitingLabel,
+      })),
+    });
+  }
+
+  const summary = [];
+  if (overdue.length) {
+    summary.push(`${overdue.length} task${overdue.length > 1 ? "s are" : " is"} overdue.`);
+  } else if (dueSoon.length) {
+    summary.push("Some of your tasks are due soon.");
+  }
+  if (reviews.length) {
+    summary.push(
+      `${reviews.length} submission${reviews.length > 1 ? "s are" : " is"} waiting for your review.`,
+    );
+  }
 
   return {
     body: {
       name,
       intro: [
-        "Here is a quick reminder about your task deadlines.",
-        overdue.length
-          ? `${overdue.length} task${overdue.length > 1 ? "s are" : " is"} overdue.`
-          : "Some of your tasks are due soon.",
+        "Here is a quick reminder about your tasks.",
+        ...summary,
       ],
       table,
       action: {
