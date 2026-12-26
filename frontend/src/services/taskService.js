@@ -94,4 +94,18 @@ export const reviewTask = (
         `/tasks/${projectId}/${taskId}/review`,
         data,
         { skipErrorToast: true }
-    );
+    );
+
+// ---------- Deadline extension ----------
+// Teeno jagah form khud error dikhata hai, isliye toast nahi
+
+// data: { requestedDueDate, reason }
+export const requestExtension = (projectId, taskId, data) =>
+    api.post(`/tasks/${projectId}/${taskId}/extensions`, data, { skipErrorToast: true });
+
+// data: { status: "approved" | "rejected", note }
+export const decideExtension = (projectId, taskId, requestId, data) =>
+    api.patch(`/tasks/${projectId}/${taskId}/extensions/${requestId}`, data, { skipErrorToast: true });
+
+export const withdrawExtension = (projectId, taskId, requestId) =>
+    api.delete(`/tasks/${projectId}/${taskId}/extensions/${requestId}`, { skipErrorToast: true });

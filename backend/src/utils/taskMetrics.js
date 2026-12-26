@@ -1,5 +1,5 @@
 import { cycleOf, currentCycleOf } from "../services/taskWorkflow.service.js";
-import { dueDateKey, localDateKey } from "./date.js";
+import { DAY_MS, dueDateKey, localDateKey } from "./date.js";
 
 // ==========================================================
 // Performance ke hisaab (pure functions: na DB, na req/res)
@@ -75,6 +75,16 @@ export const reviewResults = (task) =>
       userId: idOf(s.reviewedBy),
       hours: Math.max(0, (new Date(s.reviewedAt) - new Date(s.submittedAt)) / HOUR_MS),
       dayKey: localDateKey(s.reviewedAt),
+    }));
+
+// Har approve hui extension: { userId, days, dayKey }
+export const extensionResults = (task) =>
+  (task.extensionRequests || [])
+    .filter((r) => r.status === "approved")
+    .map((r) => ({
+      userId: idOf(r.requestedBy),
+      days: Math.round((new Date(r.requestedDueDate) - new Date(r.currentDueDate)) / DAY_MS),
+      dayKey: localDateKey(r.decidedAt),
     }));
 
 export const onTimePercent = (results) =>

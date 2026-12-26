@@ -1,7 +1,8 @@
 import { Router } from "express";
 
 import {
-getDashboardStats
+getDashboardStats,
+getDashboardToday
 } from "../controllers/dashboard.controllers.js";
 
 import {
@@ -21,4 +22,6 @@ getDashboardStats
 );
 
 
-export default router;
+router.get("/today", getDashboardToday);
+
+export default router;

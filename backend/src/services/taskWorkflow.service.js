@@ -212,5 +212,7 @@ export const reopenTask = (task, { userId, reason, dueDate }) => {
   });
   task.status = task.assignedTo ? IN_PROGRESS : TODO;
   if (dueDate) task.dueDate = dueDate;
+  // Naya round, nayi ginti. Purani extensions extensionRequests me rehti hain.
+  task.originalDueDate = null;
   task.set("reminders", { dueSoonFor: null, overdueFor: null, reviewFor: null, reviewSentAt: null });
 };

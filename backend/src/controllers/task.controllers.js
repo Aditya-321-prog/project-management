@@ -5,6 +5,7 @@ import * as taskService from "../services/task.service.js";
 import * as taskUpdateService from "../services/taskUpdate.service.js";
 import * as taskStatusService from "../services/taskStatus.service.js";
 import * as submissionService from "../services/submission.service.js";
+import * as extensionService from "../services/deadlineExtension.service.js";
 import * as reviewService from "../services/review.service.js";
 import * as subtaskService from "../services/subtask.service.js";
 import * as myTasksService from "../services/myTasks.service.js";
@@ -140,6 +141,38 @@ const compareTaskSubmissions = asyncHandler(async (req, res) => {
   return send(res, 200, result, "Submissions compared");
 });
 
+// ---------- Deadline extension ----------
+
+// POST /tasks/:projectId/:taskId/extensions  { requestedDueDate, reason }
+const requestExtension = asyncHandler(async (req, res) => {
+  const request = await extensionService.requestExtension({
+    ...contextOf(req),
+    requestedDueDate: req.body?.requestedDueDate,
+    reason: req.body?.reason,
+  });
+  return send(res, 201, request, "Extension requested");
+});
+
+// PATCH /tasks/:projectId/:taskId/extensions/:requestId  { status, note? }
+const decideExtension = asyncHandler(async (req, res) => {
+  const request = await extensionService.decideExtension({
+    ...contextOf(req),
+    requestId: req.params.requestId,
+    status: req.body?.status,
+    note: req.body?.note,
+  });
+  return send(res, 200, request, `Extension ${request.status}`);
+});
+
+// DELETE /tasks/:projectId/:taskId/extensions/:requestId  (member apni request wapas le)
+const withdrawExtension = asyncHandler(async (req, res) => {
+  const request = await extensionService.withdrawExtension({
+    ...contextOf(req),
+    requestId: req.params.requestId,
+  });
+  return send(res, 200, request, "Extension request withdrawn");
+});
+
 // ---------- Checklist (subtasks) ----------
 
 const getSubTasks = asyncHandler(async (req, res) => {
@@ -175,6 +208,9 @@ const deleteSubTask = asyncHandler(async (req, res) => {
 });
 
 export {
+  requestExtension,
+  decideExtension,
+  withdrawExtension,
   getMyTasks,
   getMyTasksCounts,
   reopenCompletedTask,

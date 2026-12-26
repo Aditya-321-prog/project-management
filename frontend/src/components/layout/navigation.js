@@ -2,6 +2,7 @@ import {
   FaHome,
   FaFolderOpen,
   FaClipboardList,
+  FaInbox,
   FaUserCircle,
 } from "react-icons/fa";
 
@@ -23,8 +24,14 @@ export const navigation = [
     icon: FaClipboardList,
   },
   {
+    title: "Review Inbox",
+    path: "/reviews",
+    icon: FaInbox,
+    adminOnly: true, // sirf unhe jo kam se kam ek project ke admin hain
+  },
+  {
     title: "Profile",
     path: "/profile",
     icon: FaUserCircle,
   },
-];
+];

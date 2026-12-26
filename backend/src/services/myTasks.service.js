@@ -38,11 +38,33 @@ const overdueMatch = (today) => ({
   dueDate: { $ne: null, $lt: today },
 });
 
+// Admin ne changes maange hain aur member ne abhi dobara submit nahi kiya.
+// (taskWorkflow ke changesRequested wala rule, MongoDB ki bhasha me)
+const changesMatch = () => ({
+  status: { $in: [TODO, IN_PROGRESS] },
+  $expr: {
+    $let: {
+      vars: { last: { $arrayElemAt: ["$submissions", -1] } },
+      in: {
+        $and: [
+          { $eq: ["$$last.status", "rejected"] },
+          { $eq: [{ $ifNull: ["$$last.cycle", 1] }, { $ifNull: ["$currentCycle", 1] }] },
+        ],
+      },
+    },
+  },
+});
+
 const VIEWS = {
   all: () => ({}),
   active: () => ({ status: { $ne: COMPLETED } }),
   completed: () => ({ status: COMPLETED }),
   overdue: overdueMatch,
+  today: (today) => ({
+    status: { $in: [TODO, IN_PROGRESS] },
+    dueDate: { $gte: today, $lt: new Date(today.getTime() + DAY_MS) },
+  }),
+  changes: changesMatch,
   week: (today) => ({
     status: { $ne: COMPLETED },
     dueDate: { $gte: today, $lte: new Date(today.getTime() + 7 * DAY_MS) },

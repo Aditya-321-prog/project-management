@@ -15,6 +15,7 @@ import {
 import { withBlockInfo } from "../services/dependency.service.js";
 import {
   averageHours,
+  extensionResults,
   onTimePercent,
   reviewResults,
   submissionResults,
@@ -51,7 +52,9 @@ export const buildProjectAnalytics = async (projectId, rangeInput) => {
       .select(
         "title status priority dueDate assignedTo assignedAt unblockedAt dependencies blockerReason createdAt updatedAt completedAt currentCycle " +
           "reopens.cycle reopens.reopenedAt submissions.status submissions.cycle submissions.dueDate " +
-          "submissions.submittedAt submissions.submittedBy submissions.reviewedAt submissions.reviewedBy",
+          "submissions.submittedAt submissions.submittedBy submissions.reviewedAt submissions.reviewedBy " +
+          "extensionRequests.status extensionRequests.requestedBy extensionRequests.decidedAt " +
+          "extensionRequests.currentDueDate extensionRequests.requestedDueDate",
       )
       .lean(),
     ProjectMember.find({ project: projectId })
@@ -93,8 +96,10 @@ export const buildProjectAnalytics = async (projectId, rangeInput) => {
 
   const submissions = tasks.flatMap((task) => submissionResults(task, today));
   const reviews = tasks.flatMap(reviewResults);
+  const extensions = tasks.flatMap(extensionResults);
 
   const inRange = (key) => key && key >= rangeStartKey && key <= today;
+  const extensionsInRange = extensions.filter((e) => inRange(e.dayKey));
 
   // ---------- Summary ----------
   const total = info.length;
@@ -127,6 +132,10 @@ export const buildProjectAnalytics = async (projectId, rangeInput) => {
     onTimeSubmissionRate: onTimePercent(submissions.filter((s) => inRange(s.dayKey))),
     avgReviewHours: averageHours(reviews.filter((r) => inRange(r.dayKey))),
     onTimeCompletionRate: onTimePercent(withDeadline),
+
+    // Deadline kitni baar aur kul kitne din badhi
+    extensions: extensionsInRange.length,
+    extensionDays: extensionsInRange.reduce((sum, e) => sum + e.days, 0),
 
     avgDaysToComplete: durations.length
       ? round(durations.reduce((a, b) => a + b, 0) / durations.length, 1)
@@ -214,6 +223,7 @@ export const buildProjectAnalytics = async (projectId, rangeInput) => {
         avgReviewHours: averageHours(reviews.filter((r) => r.userId === id)),
         reviewsDone: reviews.filter((r) => r.userId === id).length,
         onTimeCompletionRate: onTimePercent(doneWithDeadline),
+        extensions: extensions.filter((e) => e.userId === id).length,
         activity: activityMap.get(id) || 0,
       };
     })

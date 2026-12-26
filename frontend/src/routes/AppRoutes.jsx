@@ -20,6 +20,7 @@ const CreateProject = lazy(() => import("../pages/projects/CreateProject"));
 const ProjectDetails = lazy(() => import("../pages/projects/ProjectDetails"));
 const ProjectAnalytics = lazy(() => import("../pages/projects/ProjectAnalytics"));
 const TaskDetails = lazy(() => import("../pages/tasks/TaskDetails"));
+const ReviewInbox = lazy(() => import("../pages/reviews/ReviewInbox"));
 const MyTasks = lazy(() => import("../pages/tasks/MyTasks"));
 
 const withSuspense = (element) => (
@@ -55,6 +56,7 @@ export default function AppRoutes() {
         <Route path="/" element={withSuspense(<Dashboard />)} />
         <Route path="/profile" element={withSuspense(<Profile />)} />
         <Route path="/my-tasks" element={withSuspense(<MyTasks />)} />
+        <Route path="/reviews/:projectId?/:taskId?" element={withSuspense(<ReviewInbox />)} />
         <Route path="/projects" element={withSuspense(<Projects />)} />
         <Route path="/projects/create" element={withSuspense(<CreateProject />)} />
         <Route path="/projects/:projectId" element={withSuspense(<ProjectDetails />)} />

@@ -34,6 +34,10 @@ const activitySchema = new Schema(
     "TASK_REOPENED",
     "TASK_BLOCKED",
     "TASK_UNBLOCKED",
+    "EXTENSION_REQUESTED",
+    "EXTENSION_APPROVED",
+    "EXTENSION_REJECTED",
+    "EXTENSION_WITHDRAWN",
     "PROJECT_EXPORTED",
 
     "NOTE_CREATED",
@@ -89,4 +93,4 @@ activitySchema.index({
 export const Activity = mongoose.model(
   "Activity",
   activitySchema
-);
+);

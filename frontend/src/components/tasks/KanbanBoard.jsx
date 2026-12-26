@@ -4,6 +4,7 @@ import { Calendar, Flag, GripVertical, Lock, RotateCcw } from "lucide-react";
 
 import BlockedBadge from "./BlockedBadge";
 import DueBadge from "./DueBadge";
+import ExtensionBadge from "./ExtensionBadge";
 import {
   STATUS_OPTIONS,
   getAllowedStatuses,
@@ -233,6 +234,7 @@ function KanbanCard({ task, projectId, allowed, isDragging, onDragStart, onDragE
 
       <BlockedBadge task={task} className="mt-2" />
       <DueBadge task={task} className="mt-2" />
+      <ExtensionBadge task={task} className="mt-2" />
 
       <div className="mt-3 flex items-center justify-between gap-2">
         {task.assignedTo ? (

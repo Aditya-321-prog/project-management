@@ -4,6 +4,7 @@ import { Task } from "../models/task.models.js";
 import { getIO } from "../socket/socket.js";
 import { logActivity } from "../utils/logActivity.js";
 import { getAdminIds, pickReviewers } from "../utils/projectAdmins.js";
+import { dueDateKey } from "../utils/date.js";
 import { TaskStatusEnum } from "../utils/constants.js";
 import {
   STATUS_LABELS,
@@ -23,15 +24,17 @@ const { TODO, IN_PROGRESS } = TaskStatusEnum;
 /**
  * List / Kanban ke liye tasks: submissions ki files aur feedback sab members ko
  * nahi jaate, bas itna ki review baaki hai ya nahi. Saath me blocked ki jaankari.
+ * Extension requests ki wajah bhi personal hai, wo task page par hi dikhti hai.
  */
 export const toListTasks = (tasks) =>
   withBlockInfo(
     tasks.map((task) => {
-      const { submissions = [], ...rest } =
+      const { submissions = [], extensionRequests = [], ...rest } =
         typeof task.toObject === "function" ? task.toObject() : task;
       return {
         ...rest,
         hasPendingSubmission: Boolean(findPendingSubmission({ submissions })),
+        hasPendingExtension: extensionRequests.some((r) => r.status === "pending"),
       };
     }),
   );
@@ -151,6 +154,39 @@ export const notifyMemberBlocked = async (task, byUser, reason) => {
       message: `${byUser.username} is blocked on "${task.title}": ${reason.slice(0, 200)}`,
     });
   }
+};
+
+// ---------- Deadline extension ----------
+
+// Date -> "26 Dec 2026"
+export const prettyDay = (date) =>
+  new Date(dueDateKey(date)).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+export const notifyExtensionRequested = async (task, byUser, request) => {
+  for (const adminId of await adminsFor(task, byUser)) {
+    if (sameId(adminId, byUser._id)) continue;
+    await sendNotification(adminId, {
+      title: "Deadline Extension Requested",
+      message: `${byUser.username} asked to move "${task.title}" from ${prettyDay(request.currentDueDate)} to ${prettyDay(request.requestedDueDate)}: ${request.reason.slice(0, 200)}`,
+    });
+  }
+};
+
+export const notifyExtensionDecision = async (task, byUser, request) => {
+  if (sameId(request.requestedBy, byUser._id)) return;
+  const note = request.note ? ` Note: ${request.note.slice(0, 200)}` : "";
+  await sendNotification(request.requestedBy, {
+    title: request.status === "approved" ? "Deadline Extended" : "Extension Rejected",
+    message:
+      request.status === "approved"
+        ? `"${task.title}" is now due on ${prettyDay(request.requestedDueDate)}.${note}`
+        : `The deadline of "${task.title}" stays ${prettyDay(task.dueDate)}.${note}`,
+  });
 };
 
 // ==========================================================

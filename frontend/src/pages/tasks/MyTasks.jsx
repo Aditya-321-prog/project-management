@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   CalendarClock,
@@ -75,6 +75,13 @@ const QUICK_VIEWS = {
   },
 };
 
+// Inke cards yahan nahi hain, sirf dashboard se khulte hain (/my-tasks?view=today)
+const LINKED_VIEWS = {
+  today: { label: "Due today" },
+  changes: { label: "Changes requested" },
+};
+const VIEWS = { ...QUICK_VIEWS, ...LINKED_VIEWS };
+
 const PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100; // backend ki limit
 
@@ -98,7 +105,13 @@ const EMPTY_SUMMARY = { counts: {}, projects: [], assignees: [] };
 
 export default function MyTasks() {
   const [scope, setScope] = useState("assigned");
-  const [quickView, setQuickView] = useState("active");
+  // View URL me rehta hai: dashboard ka card seedha sahi list kholta hai,
+  // aur task dekh kar wapas aane par wahi list milti hai
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedView = searchParams.get("view");
+  const quickView = requestedView === "all" || VIEWS[requestedView] ? requestedView : "active";
+  const setQuickView = (view) =>
+    setSearchParams(view === "active" ? {} : { view }, { replace: true });
   const [filters, setFilters] = useState(() => ({
     ...DEFAULT_TASK_FILTERS,
     sortBy: loadSavedSort(),
@@ -327,7 +340,7 @@ export default function MyTasks() {
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-semibold text-slate-900 dark:text-slate-100">
-                {quickView === "all" ? "All tasks" : QUICK_VIEWS[quickView].label}
+                {quickView === "all" ? "All tasks" : VIEWS[quickView].label}
               </h2>
               {quickView !== "all" && (
                 <button

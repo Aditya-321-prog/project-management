@@ -46,7 +46,7 @@ const loadExportData = async (projectId, range) => {
   const [project, tasks, analytics] = await Promise.all([
     Project.findById(projectId).populate("createdBy", "username fullName").lean(),
     Task.find({ project: projectId })
-      .select("title description status priority dueDate assignedTo assignedBy createdAt updatedAt completedAt links attachments submissions.submittedAt dependencies blockerReason")
+      .select("title description status priority dueDate assignedTo assignedBy createdAt updatedAt completedAt links attachments submissions.submittedAt dependencies blockerReason originalDueDate extensionRequests.status")
       .populate("assignedTo", "username fullName")
       .populate("assignedBy", "username fullName")
       .sort({ createdAt: -1 })
@@ -97,6 +97,8 @@ const buildCsv = ({ tasks }) => {
     "Assigned To",
     "Assigned By",
     "Due Date",
+    "Original Due Date",
+    "Times Extended",
     "Overdue",
     "Blocked By",
     "Created On",
@@ -115,6 +117,8 @@ const buildCsv = ({ tasks }) => {
       personName(t.assignedTo) || "Unassigned",
       personName(t.assignedBy),
       prettyDate(t.dueDate, { dueDate: true }),
+      prettyDate(t.originalDueDate, { dueDate: true }),
+      (t.extensionRequests || []).filter((r) => r.status === "approved").length,
       t.isOverdue ? "Yes" : "No",
       [...t.blockedBy.map((d) => d.title), t.blockerReason].filter(Boolean).join(" | "),
       prettyDate(t.createdAt),

@@ -1,6 +1,9 @@
 import { Router } from "express";
 
 import {
+    requestExtension,
+    decideExtension,
+    withdrawExtension,
     getMyTasks,
     getMyTasksCounts,
     reopenCompletedTask,
@@ -123,6 +126,25 @@ router.patch(
     reviewTaskSubmission
 );
 
+// Deadline extension: member maange, admin faisla kare
+router.post(
+    "/:projectId/:taskId/extensions",
+    validateProjectPermission(AvailableUserRole),
+    requestExtension
+);
+router
+.route("/:projectId/:taskId/extensions/:requestId")
+.patch(
+    validateProjectPermission([
+        UserRolesEnum.ADMIN,
+    ]),
+    decideExtension
+)
+.delete(
+    validateProjectPermission(AvailableUserRole),
+    withdrawExtension
+);
+
 // Do attempts ka diff (files / links / note) - sirf admin
 // ?from=<submissionId>&to=<submissionId> (dono optional)
 router.get(
@@ -164,4 +186,4 @@ router
 )
 
 
-export default router;
+export default router;

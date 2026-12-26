@@ -23,10 +23,13 @@ import socket from "../../socket/socket.js";
 import { getProjectById } from "../../services/projectService";
 import {
   compareSubmissions,
+  decideExtension,
   getTaskById,
+  requestExtension,
   reviewTask,
   submitTask,
   updateTaskBlocker,
+  withdrawExtension,
 } from "../../services/taskService";
 import {
   createSubtask,
@@ -40,8 +43,9 @@ import { PageSkeleton } from "../../components/common/Skeleton";
 import ReopenTaskModal from "../../components/tasks/ReopenTaskModal";
 import BlockedBadge from "../../components/tasks/BlockedBadge";
 import DependenciesCard from "../../components/task-details/DependenciesCard";
+import ExtensionCard from "../../components/task-details/ExtensionCard";
 import DueBadge from "../../components/tasks/DueBadge";
-import { blockedText, isOverdue } from "../../lib/taskUtils";
+import { blockedText, formatDueDate, isOverdue } from "../../lib/taskUtils";
 import Avatar from "../../components/task-details/Avatar";
 import StatusStepper from "../../components/task-details/StatusStepper";
 import SubmissionsPanel from "../../components/task-details/SubmissionsPanel";
@@ -219,6 +223,24 @@ export default function TaskDetails() {
   const handleSaveBlocker = async (reason) => {
     await updateTaskBlocker(projectId, taskId, reason);
     toast.success(reason ? "Task blocked" : "Blocker removed");
+    await fetchTask();
+  };
+
+  const handleRequestExtension = async (data) => {
+    await requestExtension(projectId, taskId, data);
+    toast.success("Request admin ko bhej di");
+    await fetchTask();
+  };
+
+  const handleDecideExtension = async (requestId, status, note) => {
+    await decideExtension(projectId, taskId, requestId, { status, note });
+    toast.success(status === "approved" ? "Deadline extended" : "Extension rejected");
+    await fetchTask();
+  };
+
+  const handleWithdrawExtension = async (requestId) => {
+    await withdrawExtension(projectId, taskId, requestId);
+    toast.success("Request withdrawn");
     await fetchTask();
   };
 
@@ -406,6 +428,11 @@ export default function TaskDetails() {
               {overdue ? <AlertTriangle size={15} /> : <Calendar size={15} />}
               {formatDue(task.dueDate) || "No due date"}
             </span>
+            {task.originalDueDate && (
+              <span className="mt-0.5 block text-xs font-normal text-slate-500 dark:text-slate-400">
+                Pehle {formatDueDate(task.originalDueDate)} thi
+              </span>
+            )}
           </Meta>
           <Meta label={task.completedAt ? "Completed" : "Created"}>
             <span title={format(new Date(task.completedAt || task.createdAt), "d MMM yyyy, h:mm a")}>
@@ -483,6 +510,16 @@ export default function TaskDetails() {
 
         {/* Sidebar */}
         <aside className="space-y-6">
+          <ExtensionCard
+            task={task}
+            currentUserId={currentUser?._id}
+            isAssignee={isAssignee}
+            isProjectAdmin={projectRole === "admin"}
+            onRequest={handleRequestExtension}
+            onDecide={handleDecideExtension}
+            onWithdraw={handleWithdrawExtension}
+          />
+
           <DependenciesCard
             projectId={projectId}
             task={task}

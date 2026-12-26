@@ -12,6 +12,7 @@ import {
 import { Link } from "react-router-dom";
 import BlockedBadge from "../tasks/BlockedBadge";
 import DueBadge from "../tasks/DueBadge";
+import ExtensionBadge from "../tasks/ExtensionBadge";
 import { STATUS_OPTIONS, isOverdue } from "../../lib/taskUtils";
 
 const STATUS_STYLES = {
@@ -82,6 +83,7 @@ export default function ProjectTaskCard({ task, projectId, isAdmin, onEdit, onRe
         <DueBadge task={task} />
 
         <BlockedBadge task={task} />
+        <ExtensionBadge task={task} />
       </div>
 
       {task.attachments?.length > 0 && (
@@ -208,6 +210,7 @@ export function OtherTaskCard({ task, projectId }) {
           <div className="mt-3 flex flex-wrap gap-2">
             <DueBadge task={task} />
             <BlockedBadge task={task} />
+            <ExtensionBadge task={task} />
           </div>
 
           <p className="text-sm text-slate-700 dark:text-slate-300 mt-3">

@@ -84,7 +84,7 @@ export const runDeadlineReminders = async ({ now = new Date() } = {}) => {
     })
       .select(
         "title status priority dueDate assignedTo assignedBy project reminders currentCycle " +
-          "dependencies blockerReason " +
+          "dependencies blockerReason extensionRequests.status " +
           "submissions._id submissions.status submissions.submittedAt submissions.submittedBy submissions.cycle",
       )
       .populate("project", "name")
@@ -93,7 +93,7 @@ export const runDeadlineReminders = async ({ now = new Date() } = {}) => {
 
     const perUser = new Map(); // userId -> { dueSoon: [], overdue: [], reviews: [] }
     const adminAlerts = []; // { adminId, assigneeId, item }
-    const blockedAlerts = []; // { task, daysLeft }
+    const blockedAlerts = []; // { task, daysLeft, waitsForDecision }
     const pendingReviews = []; // { task, submission, waitingDays }
     const updates = [];
 
@@ -130,11 +130,12 @@ export const runDeadlineReminders = async ({ now = new Date() } = {}) => {
 
       const daysLeft = daysBetween(today, dateKey(task.dueDate));
 
-      // ---------- Task blocked hai: rukawat admin hi hata sakta hai ----------
-      if (task.isBlocked && daysLeft <= 1) {
+      // ---------- Faisla admin ke paas: task blocked hai, ya extension maangi hai ----------
+      const waitsForDecision = (task.extensionRequests || []).some((r) => r.status === "pending");
+      if ((task.isBlocked || waitsForDecision) && daysLeft <= 1) {
         const field = daysLeft < 0 ? "overdueFor" : "dueSoonFor";
         if (sameDate(task.reminders?.[field], task.dueDate)) continue;
-        if (task.assignedBy) blockedAlerts.push({ task, daysLeft });
+        if (task.assignedBy) blockedAlerts.push({ task, daysLeft, waitsForDecision });
         markSent(task, { [`reminders.${field}`]: task.dueDate });
         stats.blocked += 1;
         continue;
@@ -261,16 +262,21 @@ export const runDeadlineReminders = async ({ now = new Date() } = {}) => {
     }
 
     // Admin ko: deadline paas hai / nikal gayi, par task blocked hai
-    for (const { task, daysLeft } of blockedAlerts) {
+    for (const { task, daysLeft, waitsForDecision } of blockedAlerts) {
       const why = [
         task.blockedBy.length && `waiting for ${task.blockedBy.map((t) => `"${t.title}"`).join(", ")}`,
         task.blockerReason,
       ].filter(Boolean);
+      const problem = why.length
+        ? `it is still blocked: ${why.join("; ")}`
+        : "its deadline extension request needs your decision";
       const when = daysLeft < 0 ? `was due ${dueLabel(daysLeft)}` : `is due ${dueLabel(daysLeft).toLowerCase()}`;
       notificationDocs.push({
         recipient: task.assignedBy,
-        title: "Blocked Task Needs Attention",
-        message: `"${task.title}" (${task.project.name}) ${when} but it is still blocked: ${why.join("; ")}.`,
+        title: task.isBlocked ? "Blocked Task Needs Attention" : "Extension Request Waiting",
+        message: `"${task.title}" (${task.project.name}) ${when} but ${problem}${
+          task.isBlocked && waitsForDecision ? ". A deadline extension request is also waiting" : ""
+        }.`,
         type: "task",
       });
     }

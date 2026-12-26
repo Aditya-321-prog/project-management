@@ -67,6 +67,37 @@ const taskSchema = new Schema(
       type: Date,
     },
 
+    // Pehli extension approve hone se pehle ki deadline. Khaali = kabhi nahi badhi.
+    originalDueDate: {
+      type: Date,
+      default: null,
+    },
+
+    // Deadline badhane ki saari requests (poori history)
+    extensionRequests: {
+      type: [
+        new Schema(
+          {
+            requestedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+            currentDueDate: { type: Date, required: true },
+            requestedDueDate: { type: Date, required: true },
+            reason: { type: String, required: true, trim: true, maxlength: 500 },
+            // cancelled = member ne wapas li, ya request ka matlab hi nahi raha
+            status: {
+              type: String,
+              enum: ["pending", "approved", "rejected", "cancelled"],
+              default: "pending",
+            },
+            note: { type: String, trim: true, maxlength: 500, default: "" },
+            decidedBy: { type: Schema.Types.ObjectId, ref: "User" },
+            decidedAt: { type: Date },
+          },
+          { timestamps: { createdAt: true, updatedAt: false } },
+        ),
+      ],
+      default: [],
+    },
+
     // Task kab complete hua (analytics ke liye) - apne aap set hota hai
     completedAt: {
       type: Date,
@@ -312,7 +343,20 @@ reviewedAt: {
 
 // Status "completed" hote hi completedAt set, wapas khulne par hata do.
 // (Kanban, Edit, Review - sab task.save() use karte hain, isliye ek jagah kaafi hai)
+// Pending extension request ka ab matlab nahi raha -> band karo (delete nahi)
+taskSchema.methods.closePendingExtension = function () {
+  for (const request of this.extensionRequests) {
+    if (request.status !== "pending") continue;
+    request.status = "cancelled";
+    request.decidedAt = new Date();
+  }
+};
+
 taskSchema.pre("save", function () {
+  // Request us member ki thi jiske paas task tha
+  if (!this.isNew && this.isModified("assignedTo")) this.closePendingExtension();
+  if (this.isModified("status") && this.status === "completed") this.closePendingExtension();
+
   if (this.isModified("assignedTo")) {
     this.assignedAt = this.assignedTo ? new Date() : undefined;
     if (!this.isNew) {
@@ -338,5 +382,9 @@ taskSchema.index({ assignedTo: 1, status: 1 });
 taskSchema.index({ dependencies: 1 });
 // My Tasks ka "Created by me" tab
 taskSchema.index({ assignedBy: 1, createdAt: -1 });
+
+// Review Inbox: pending submissions / extension requests
+taskSchema.index({ project: 1, "submissions.status": 1 });
+taskSchema.index({ project: 1, "extensionRequests.status": 1 });
 
 export const Task = mongoose.model("Task", taskSchema);

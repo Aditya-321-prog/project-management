@@ -4,6 +4,7 @@ export default function SidebarItem({
   title,
   path,
   icon: Icon,
+  badge = 0,
   onClick,
 }) {
   return (
@@ -21,6 +22,14 @@ export default function SidebarItem({
     >
       <Icon size={18} className="transition-transform duration-200 group-hover:scale-110" />
       <span className="font-medium">{title}</span>
+      {badge > 0 && (
+        <span
+          aria-label={`${badge} pending`}
+          className="ml-auto rounded-full bg-red-500 px-2 py-0.5 text-xs font-bold text-white"
+        >
+          {badge > 99 ? "99+" : badge}
+        </span>
+      )}
     </NavLink>
   );
 }

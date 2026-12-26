@@ -110,7 +110,11 @@ const applyBasicFields = (task, { title, description, priority, dueDate }) => {
   }
   if (description !== undefined) task.description = description;
   if (priority) task.priority = priority;
-  if (dueDate !== undefined) task.dueDate = dueDate || null;
+  if (dueDate !== undefined) {
+    task.dueDate = dueDate || null;
+    // Admin ne khud nayi deadline de di: purani date par bani request ab bemaani hai
+    if (task.isModified("dueDate")) task.closePendingExtension();
+  }
 };
 
 // Sirf tab check karo jab assignee sach me badla ho. Hata diye gaye

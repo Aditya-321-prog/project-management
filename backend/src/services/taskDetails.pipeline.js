@@ -162,6 +162,8 @@ export const taskDetailsPipeline = (taskId, projectId) => [
       dueDate: 1,
       completedAt: 1,
       currentCycle: { $ifNull: ["$currentCycle", 1] },
+      originalDueDate: 1,
+      extensionRequests: { $ifNull: ["$extensionRequests", []] },
       reopens: { $ifNull: ["$reopens", []] },
       dependencies: { $ifNull: ["$dependencies", []] },
       blockerReason: { $ifNull: ["$blockerReason", ""] },

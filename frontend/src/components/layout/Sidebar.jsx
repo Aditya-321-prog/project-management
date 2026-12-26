@@ -2,8 +2,12 @@ import { X } from "lucide-react";
 import Logo from "./Logo";
 import SidebarItem from "./SidebarItem";
 import { navigation } from "./navigation";
+import useReviewCounts from "../../hooks/useReviewCounts";
 
-function SidebarContent({ onNavigate }) {
+function SidebarContent({ counts, onNavigate }) {
+  const items = navigation.filter((item) => !item.adminOnly || counts.isAdmin);
+  const waiting = counts.reviews + counts.extensions;
+
   return (
     <>
       <div className="border-b border-slate-200 p-6 dark:border-slate-800">
@@ -11,8 +15,13 @@ function SidebarContent({ onNavigate }) {
       </div>
 
       <nav className="flex-1 space-y-2 p-5 stagger">
-        {navigation.map((item) => (
-          <SidebarItem key={item.path} {...item} onClick={onNavigate} />
+        {items.map(({ adminOnly, ...item }) => (
+          <SidebarItem
+            key={item.path}
+            {...item}
+            badge={adminOnly ? waiting : 0}
+            onClick={onNavigate}
+          />
         ))}
       </nav>
     </>
@@ -20,20 +29,19 @@ function SidebarContent({ onNavigate }) {
 }
 
 export default function Sidebar({ mobileOpen = false, onClose = () => {} }) {
+  const counts = useReviewCounts();
+
   return (
     <>
       {/* Desktop */}
       <aside className="hidden w-72 border-r border-slate-200 bg-white md:flex md:flex-col dark:border-slate-800 dark:bg-slate-900">
-        <SidebarContent />
+        <SidebarContent counts={counts} />
       </aside>
 
       {/* Mobile drawer */}
       {mobileOpen && (
         <div className="md:hidden">
-          <div
-            className="fixed inset-0 z-40 bg-black/40 animate-fade-in"
-            onClick={onClose}
-          />
+          <div className="fixed inset-0 z-40 bg-black/40 animate-fade-in" onClick={onClose} />
           <aside className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-white shadow-2xl animate-slide-in-left dark:bg-slate-900">
             <button
               onClick={onClose}
@@ -42,7 +50,7 @@ export default function Sidebar({ mobileOpen = false, onClose = () => {} }) {
             >
               <X size={18} />
             </button>
-            <SidebarContent onNavigate={onClose} />
+            <SidebarContent counts={counts} onNavigate={onClose} />
           </aside>
         </div>
       )}

@@ -245,3 +245,38 @@ export const formatHours = (hours) => {
   const days = Math.round((hours / 24) * 10) / 10;
   return `${days} day${days === 1 ? "" : "s"}`;
 };
+
+// ---------- Dates ----------
+// Due date UTC midnight me save hoti hai, isliye UTC me hi padhte hain
+// "2026-12-26T00:00:00Z" ya "2026-12-26" -> "26 Dec 2026"
+export const formatDueDate = (date) =>
+  date
+    ? new Date(date).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : "";
+
+// Extension ki sabse pehli date: deadline ke agle din, par aaj se pehle nahi. "yyyy-mm-dd"
+export const earliestExtension = (dueDate) => {
+  const nextDay = new Date(new Date(dueDate).getTime() + DAY).toISOString().slice(0, 10);
+  const now = new Date();
+  const today = new Date(now.getTime() - now.getTimezoneOffset() * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+  return nextDay > today ? nextDay : today;
+};
+
+// Review ka intezaar: { label: "2 hrs", level: "fresh" | "slow" | "late" }
+export const waitingInfo = (since, now = Date.now()) => {
+  const minutes = Math.max(0, Math.floor((now - new Date(since).getTime()) / 60000));
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  const text = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+
+  if (days >= 1) return { label: text(days, "day"), level: days >= 3 ? "late" : "slow" };
+  if (hours >= 1) return { label: text(hours, "hr"), level: "fresh" };
+  return { label: minutes ? text(minutes, "min") : "Just now", level: "fresh" };
+};

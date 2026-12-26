@@ -3,6 +3,13 @@ import { ProjectMember } from "../models/projectmember.models.js";
 import { TaskStatusEnum } from "../utils/constants.js";
 import { ApiResponse } from "../utils/api-response.js";
 import { asyncHandler } from "../utils/async-handler.js";
+import { getToday } from "../services/dashboard.service.js";
+
+// GET /dashboard/today - "aaj mujhe kya karna hai"
+const getDashboardToday = asyncHandler(async (req, res) => {
+    const data = await getToday(req.user._id);
+    return res.status(200).json(new ApiResponse(200, data, "Today fetched successfully"));
+});
 
 const getDashboardStats = asyncHandler(async (req, res) => {
 
@@ -87,4 +94,5 @@ const getDashboardStats = asyncHandler(async (req, res) => {
 
 export {
     getDashboardStats,
+    getDashboardToday,
 };

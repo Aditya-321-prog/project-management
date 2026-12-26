@@ -51,6 +51,21 @@ export const handOverTasks = async (
 ) => {
   const base = baseOf(projectId, userId);
 
+  // Uski deadline extension requests ab bemaani hain. updateMany me pre-save hook
+  // nahi chalta, isliye yahin band karte hain (list se alag query, kyunki purane
+  // tasks me extensionRequests field hoti hi nahi).
+  await Task.updateMany(
+    { ...base, ...ACTIVE, "extensionRequests.status": "pending" },
+    {
+      $set: {
+        "extensionRequests.$[open].status": "cancelled",
+        "extensionRequests.$[open].decidedAt": new Date(),
+      },
+      $inc: { __v: 1 },
+    },
+    { arrayFilters: [{ "open.status": "pending" }] },
+  );
+
   // Naye member ko deadline reminder fir se jaana chahiye.
   // updateMany save() se nahi guzarta, isliye version (__v) khud badhate hain.
   const active = await Task.updateMany(

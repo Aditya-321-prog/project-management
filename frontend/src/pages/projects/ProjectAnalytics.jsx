@@ -358,6 +358,15 @@ export default function ProjectAnalytics() {
       icon: CheckCircle2,
       hint: "Approval ke saath poora task deadline tak complete hua ya nahi",
     },
+    {
+      label: "Deadline extensions",
+      who: "Deadlines",
+      value: summary.extensions ?? 0,
+      icon: CalendarClock,
+      hint: summary.extensions
+        ? `Kul ${summary.extensionDays} din aage badhi`
+        : "Is dauran koi deadline nahi badhi",
+    },
   ];
 
   return (
@@ -464,12 +473,12 @@ export default function ProjectAnalytics() {
             })}
           </div>
 
-          {/* 3 performance metrics */}
+          {/* 4 performance metrics */}
           <ChartCard
             title="Time par kaam"
             subtitle={`Pichhle ${range} din. Admin ka review late ho to member ka score kam nahi hota.`}
           >
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {performance.map(({ label, who, value, icon, hint }) => {
                 const Icon = icon;
                 return (
@@ -542,7 +551,7 @@ export default function ProjectAnalytics() {
             subtitle={`Order: pichhle ${range} din me completed. On-time aur review time ab tak ke saare kaam par.`}
           >
             <div className="-mx-2 overflow-x-auto">
-              <table className="w-full min-w-[820px] text-sm">
+              <table className="w-full min-w-[900px] text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
                     <th className="px-2 py-3 font-medium">Member</th>
@@ -553,6 +562,7 @@ export default function ProjectAnalytics() {
                     <th className="px-2 py-3 font-medium">On-time submit</th>
                     <th className="px-2 py-3 font-medium">On-time done</th>
                     <th className="px-2 py-3 font-medium">Review time</th>
+                    <th className="px-2 py-3 font-medium">Extensions</th>
                     <th className="px-2 py-3 font-medium">Activity</th>
                     <th className="px-2 py-3 font-medium w-40">Completion</th>
                   </tr>
@@ -609,6 +619,7 @@ export default function ProjectAnalytics() {
                       >
                         {formatHours(m.avgReviewHours) ?? "-"}
                       </td>
+                      <td className="px-2 py-3 text-slate-700 dark:text-slate-300">{m.extensions ?? 0}</td>
                       <td className="px-2 py-3 text-slate-700 dark:text-slate-300">{m.activity}</td>
                       <td className="px-2 py-3">
                         <div className="flex items-center gap-2">

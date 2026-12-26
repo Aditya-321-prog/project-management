@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { format, formatDistanceToNow, isToday, isYesterday } from "date-fns";
 import {
   ArrowRightLeft,
+  CalendarClock,
   CheckCircle2,
   Download,
   FolderPlus,
@@ -71,6 +72,10 @@ const ACTION_META = {
   TASK_REVIEWED: { Icon: CheckCircle2, color: tone.green },
   TASK_BLOCKED: { Icon: Lock, color: tone.red },
   TASK_UNBLOCKED: { Icon: LockOpen, color: tone.green },
+  EXTENSION_REQUESTED: { Icon: CalendarClock, color: tone.amber },
+  EXTENSION_APPROVED: { Icon: CalendarClock, color: tone.green },
+  EXTENSION_REJECTED: { Icon: CalendarClock, color: tone.red },
+  EXTENSION_WITHDRAWN: { Icon: CalendarClock, color: tone.slate },
   TASK_REOPENED: { Icon: ArrowRightLeft, color: tone.amber },
   TASK_STATUS_CHANGED: { Icon: ArrowRightLeft, color: tone.blue },
   NOTE_CREATED: { Icon: StickyNote, color: tone.yellow },

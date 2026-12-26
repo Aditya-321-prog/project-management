@@ -78,10 +78,12 @@ export const getTaskDetails = async ({ projectId, taskId, user }) => {
 
   task.submissionCount = task.submissions.length;
   task.hasPendingSubmission = Boolean(findPendingSubmission(task));
-  task.reopens = await withReopenNames(task.reopens);
+  task.reopens = await withNames(task.reopens, ["reopenedBy"]);
+  task.extensionRequests = await withNames(task.extensionRequests, ["requestedBy", "decidedBy"]);
 
   if (!canSeeSubmissions(task, user)) {
     task.submissions = [];
+    task.extensionRequests = [];
   }
 
   return task;
@@ -99,19 +101,19 @@ const canSeeSubmissions = (task, user) => {
   );
 };
 
-const withReopenNames = async (reopens) => {
-  if (!reopens.length) return reopens;
+// List ke andar ki user ids ki jagah naam aur photo (ek hi query me)
+const withNames = async (items, fields) => {
+  if (!items.length) return items;
 
-  const users = await User.find({
-    _id: { $in: reopens.map((r) => r.reopenedBy) },
-  })
+  const ids = items.flatMap((item) => fields.map((field) => item[field])).filter(Boolean);
+  const users = await User.find({ _id: { $in: ids } })
     .select("username fullName avatar")
     .lean();
   const byId = new Map(users.map((u) => [u._id.toString(), u]));
 
-  return reopens.map((r) => ({
-    ...r,
-    reopenedBy: byId.get(r.reopenedBy?.toString()) || null,
+  return items.map((item) => ({
+    ...item,
+    ...Object.fromEntries(fields.map((f) => [f, byId.get(item[f]?.toString()) || null])),
   }));
 };
 
